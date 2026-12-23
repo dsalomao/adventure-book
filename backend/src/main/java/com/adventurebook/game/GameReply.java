@@ -29,6 +29,10 @@ public sealed interface GameReply {
     enum Reason {
         UNKNOWN_BOOK,
         BOOK_NOT_PLAYABLE,
-        GAME_ALREADY_STARTED
+        GAME_ALREADY_STARTED,
+        UNKNOWN_GAME,
+        GAME_OVER,
+        WRONG_MOVE_NUMBER,
+        UNKNOWN_OPTION
     }
 }

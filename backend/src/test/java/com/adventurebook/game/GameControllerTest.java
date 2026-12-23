@@ -6,6 +6,9 @@ import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.assertj.MockMvcTester;
 import org.springframework.test.web.servlet.assertj.MvcTestResult;
 
+import java.util.HashMap;
+import java.util.Map;
+import java.util.UUID;
 import java.util.concurrent.TimeoutException;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -14,9 +17,16 @@ class GameControllerTest {
 
     private static final String COMMAND_ID = "3f0c8a52-6f0e-4a55-9a59-0f6d1f6c7a11";
 
+    private final Map<String, StoredGame> games = new HashMap<>();
+
     /** Applies the rules at once, without Kafka. */
-    private final GameCommands direct =
-            command -> new GameCommandHandler(TestBooks.CATALOG).handle(null, command).reply();
+    private final GameCommands direct = command -> {
+        var decision = new GameCommandHandler(TestBooks.CATALOG).handle(games.get(command.gameId()), command);
+        if (decision.stored() != null) {
+            games.put(command.gameId(), decision.stored());
+        }
+        return decision.reply();
+    };
 
     @Test
     void showsTheFirstSectionWithoutTheConsequences() {
@@ -26,7 +36,7 @@ class GameControllerTest {
                 {
                   "id": "3f0c8a52-6f0e-4a55-9a59-0f6d1f6c7a11", "bookId": "good", "bookTitle": "Good",
                   "health": 10, "moveNumber": 0, "status": "IN_PROGRESS",
-                  "text": "Start", "options": ["Jump", "Walk"]
+                  "text": "Start", "options": ["Jump", "Walk", "Fall"]
                 }
                 """);
     }
@@ -58,9 +68,69 @@ class GameControllerTest {
         assertThat(post(direct, body("not-a-uuid", "good"))).hasStatus(HttpStatus.BAD_REQUEST);
     }
 
+    @Test
+    void showsTheNextSectionAfterAChoice() {
+        post(direct, body(COMMAND_ID, "good"));
+
+        assertThat(choose(COMMAND_ID, 0, 1)).hasStatusOk().bodyJson().isStrictlyEqualTo("""
+                {
+                  "id": "3f0c8a52-6f0e-4a55-9a59-0f6d1f6c7a11", "bookId": "good", "bookTitle": "Good",
+                  "health": 10, "moveNumber": 1, "status": "WON", "text": "Done", "options": []
+                }
+                """);
+    }
+
+    @Test
+    void offersNoOptionsToAPlayerWhoDied() {
+        post(direct, body(COMMAND_ID, "good"));
+
+        var response = choose(COMMAND_ID, 0, 2);
+
+        assertThat(response).hasStatusOk().bodyJson().extractingPath("$.status").isEqualTo("LOST");
+        assertThat(response).bodyJson().extractingPath("$.options").asArray().isEmpty();
+    }
+
+    @Test
+    void refusesAChoiceThatDoesNotFitTheGame() {
+        assertThat(choose(COMMAND_ID, 0, 0)).hasStatus(HttpStatus.NOT_FOUND)
+                .bodyJson().extractingPath("$.reason").isEqualTo("UNKNOWN_GAME");
+        post(direct, body(COMMAND_ID, "good"));
+
+        assertThat(choose(COMMAND_ID, 1, 0)).hasStatus(HttpStatus.CONFLICT)
+                .bodyJson().extractingPath("$.reason").isEqualTo("WRONG_MOVE_NUMBER");
+        assertThat(choose(COMMAND_ID, 0, 9)).hasStatus(HttpStatus.BAD_REQUEST)
+                .bodyJson().extractingPath("$.reason").isEqualTo("UNKNOWN_OPTION");
+        choose(COMMAND_ID, 0, 1);
+        assertThat(choose(COMMAND_ID, 1, 0)).hasStatus(HttpStatus.CONFLICT)
+                .bodyJson().extractingPath("$.reason").isEqualTo("GAME_OVER");
+    }
+
+    @Test
+    void answers400WhenAChoiceIsIncompleteOrTheGameIdIsNotAUuid() {
+        for (String field : new String[]{"commandId", "moveNumber", "optionIndex"}) {
+            String incomplete = choiceBody(0, 0).replace(field, "other");
+            assertThat(post(direct, "/api/games/" + COMMAND_ID + "/choices", incomplete))
+                    .hasStatus(HttpStatus.BAD_REQUEST);
+        }
+        assertThat(choose("not-a-uuid", 0, 0)).hasStatus(HttpStatus.BAD_REQUEST);
+    }
+
+    private MvcTestResult choose(String gameId, int moveNumber, int optionIndex) {
+        return post(direct, "/api/games/" + gameId + "/choices", choiceBody(moveNumber, optionIndex));
+    }
+
+    private static String choiceBody(int moveNumber, int optionIndex) {
+        return "{ \"commandId\": \"%s\", \"moveNumber\": %d, \"optionIndex\": %d }"
+                .formatted(UUID.randomUUID(), moveNumber, optionIndex);
+    }
+
     private static MvcTestResult post(GameCommands commands, String body) {
+        return post(commands, "/api/games", body);
+    }
+
+    private static MvcTestResult post(GameCommands commands, String path, String body) {
         return MockMvcTester.of(new GameController(commands, TestBooks.CATALOG))
-                .post().uri("/api/games").contentType(MediaType.APPLICATION_JSON).content(body).exchange();
+                .post().uri(path).contentType(MediaType.APPLICATION_JSON).content(body).exchange();
     }
 
     private static String body(String commandId, String bookId) {

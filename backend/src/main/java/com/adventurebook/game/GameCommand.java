@@ -9,7 +9,7 @@ import java.util.UUID;
 
 /** What a player asked for. The type names are stored in Kafka, so renaming a class must not change them. */
 @JsonTypeInfo(use = JsonTypeInfo.Id.NAME, property = "type")
-@JsonSubTypes(@JsonSubTypes.Type(GameCommand.StartGame.class))
+@JsonSubTypes({@JsonSubTypes.Type(GameCommand.StartGame.class), @JsonSubTypes.Type(GameCommand.ChooseOption.class)})
 public sealed interface GameCommand {
 
     /** Created by the client, which sends the same id again when it retries. */
@@ -29,6 +29,19 @@ public sealed interface GameCommand {
         @Override
         public String gameId() {
             return commandId.toString();
+        }
+    }
+
+    /**
+     * @param optionIndex position of the option in the current section, starting at 0
+     * @param moveNumber  the move number the player saw when choosing
+     */
+    @JsonTypeName("ChooseOption")
+    record ChooseOption(UUID commandId, String gameId, int optionIndex, int moveNumber) implements GameCommand {
+
+        public ChooseOption {
+            Objects.requireNonNull(commandId, "commandId");
+            Objects.requireNonNull(gameId, "gameId");
         }
     }
 }

@@ -5,6 +5,7 @@ import com.adventurebook.domain.GameSession;
 import com.adventurebook.domain.GameStatus;
 import com.adventurebook.domain.Option;
 import com.adventurebook.domain.Section;
+import com.adventurebook.game.GameCommand.ChooseOption;
 import com.adventurebook.game.GameCommand.StartGame;
 import com.adventurebook.game.GameReply.Accepted;
 import com.adventurebook.game.GameReply.Rejected;
@@ -15,6 +16,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.ExceptionHandler;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -51,6 +53,23 @@ class GameController {
         };
     }
 
+    /** The numbers are objects, so that a missing one is refused and not read as 0. */
+    record ChooseOptionRequest(UUID commandId, Integer moveNumber, Integer optionIndex) {
+    }
+
+    @PostMapping("/{gameId}/choices")
+    ResponseEntity<?> choose(@PathVariable UUID gameId, @RequestBody ChooseOptionRequest request) {
+        if (request.commandId() == null || request.moveNumber() == null || request.optionIndex() == null) {
+            return problem(HttpStatus.BAD_REQUEST, "commandId, moveNumber and optionIndex are required");
+        }
+        var command = new ChooseOption(
+                request.commandId(), gameId.toString(), request.optionIndex(), request.moveNumber());
+        return switch (commands.send(command)) {
+            case Accepted accepted -> ResponseEntity.ok(view(accepted.game()));
+            case Rejected rejected -> refusal(rejected);
+        };
+    }
+
     @ExceptionHandler
     ResponseEntity<ProblemDetail> noReply(NoReplyException e) {
         LOG.warn(e.getMessage(), e.getCause());
@@ -68,6 +87,10 @@ class GameController {
             case UNKNOWN_BOOK -> problem(HttpStatus.NOT_FOUND, "There is no such book");
             case BOOK_NOT_PLAYABLE -> problem(HttpStatus.CONFLICT, "This book cannot be played");
             case GAME_ALREADY_STARTED -> problem(HttpStatus.CONFLICT, "This game has already started");
+            case UNKNOWN_GAME -> problem(HttpStatus.NOT_FOUND, "There is no such game");
+            case GAME_OVER -> problem(HttpStatus.CONFLICT, "This game is over");
+            case WRONG_MOVE_NUMBER -> problem(HttpStatus.CONFLICT, "This choice is not for the current move");
+            case UNKNOWN_OPTION -> problem(HttpStatus.BAD_REQUEST, "There is no such option");
         };
         response.getBody().setProperty("reason", rejected.reason());
         if (!rejected.problems().isEmpty()) {
@@ -93,6 +116,8 @@ class GameController {
 
         static GameView of(GameSession game, Book book) {
             Section section = book.section(game.sectionId());
+            // A player who died stays in a section that still has options, but can take none of them.
+            List<Option> options = game.status() == GameStatus.IN_PROGRESS ? section.options() : List.of();
             return new GameView(
                     game.id(),
                     book.id(),
@@ -101,7 +126,7 @@ class GameController {
                     game.moveNumber(),
                     game.status(),
                     section.text(),
-                    section.options().stream().map(Option::description).toList());
+                    options.stream().map(Option::description).toList());
         }
     }
 }

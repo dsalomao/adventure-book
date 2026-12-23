@@ -7,8 +7,10 @@ An interactive adventure book, built with Java, Spring Boot, Kafka and Angular.
 - The game rules are in place, in `backend/src/main/java/com/adventurebook/domain`.
 - The home page lists the books, with search and filters. Books that break the rules are listed with
   the reasons and cannot be played.
-- The backend can start a game, with every command and reply going through Kafka.
-- The game screen comes next, so "Begin Quest" is still disabled.
+- "Begin Quest" opens a book and plays it to an ending, with every command and reply going through
+  Kafka.
+- Choices already cost or restore health on the server. Showing health and consequences on the game
+  screen comes next, and saving a game after that. Until then, reloading the page starts a new game.
 
 ## Run it
 
@@ -54,7 +56,8 @@ http://localhost:8080. Stop the Compose `backend` and `frontend` first, as they 
 | `cd frontend && npm test -- --watch=false` | The client.                                           |
 
 GitHub Actions runs all of these on every pull request, then starts the whole setup with Docker
-Compose, checks its health, asks it for the books and starts a game.
+Compose, checks its health, asks it for the books, starts a game and
+makes one choice.
 
 ## How it fits together
 
@@ -113,6 +116,33 @@ curl -i http://localhost:8080/api/games -H 'Content-Type: application/json' \
 
 The game gets the id of the command that starts it. That way a retry finds the same game.
 Run the example again to see it, and use another UUID to start another game.
+
+### Choose an option
+
+```
+curl -i http://localhost:8080/api/games/3f0c8a52-6f0e-4a55-9a59-0f6d1f6c7a11/choices \
+  -H 'Content-Type: application/json' \
+  -d '{"commandId": "8f8f3f3c-31b0-4f0e-9d0c-5b0c8d2f9a77", "moveNumber": 0, "optionIndex": 1}'
+```
+
+`optionIndex` counts from 0. `moveNumber` is the one in the last answer.
+
+| Answer | When                                                                            |
+| ------ | ------------------------------------------------------------------------------- |
+| 200    | The choice was made. Has the health, move number, and the next section          |
+| 400    | A field is missing, an id is not a UUID, or the section has no such option      |
+| 404    | There is no such game                                                           |
+| 409    | The choice is for another move, the game is over, or its book is not playable   |
+| 503    | No reply in 3 seconds. Try again with the same command id                       |
+
+The command id and the move number protect against different things:
+
+- **A retry** has the same command id and gets the first reply again, so it costs no health twice.
+- **A double click or an old page** sends a new command for a move that is already made. Its move
+  number is out of date, so it is refused.
+
+After a 503 the game screen offers only "Try again", which sends the same command. The first one may
+still be processed, so another choice could be for a move that is already over.
 
 ## Books
 
