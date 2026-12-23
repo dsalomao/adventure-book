@@ -108,12 +108,30 @@ button:disabled {
 .problems {
   margin-top: auto;
   padding: 0.75rem;
-  border-radius: 0.5rem;
-  background: #f5ebe0;
+  border: 1px solid #f3b27a;
+  border-left: 0.25rem solid #c2410c;
+  border-radius: 0.375rem;
+  background: #fff3e6;
+  color: #7c2d12;
   font-size: 0.8125rem;
   line-height: 1.5;
 }
 
+.problems h4 {
+  display: flex;
+  align-items: center;
+  gap: 0.375rem;
+  font-size: 0.875rem;
+}
+
+.problems app-icon {
+  flex: none;
+  color: #c2410c;
+  font-size: 1.125rem;
+}
+
 .problems ul {
-  padding-left: 1rem;
+  margin-top: 0.25rem;
+  padding-left: 1.75rem;
+  list-style: disc;
 }

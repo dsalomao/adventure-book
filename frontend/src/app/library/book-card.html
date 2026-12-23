@@ -42,7 +42,7 @@
     <button type="button" disabled><app-icon name="star" /> Begin Quest</button>
   } @else {
     <div class="problems">
-      <h4>This book cannot be played</h4>
+      <h4><app-icon name="warning" /> This book cannot be played</h4>
       <ul>
         @for (problem of book().problems; track problem) {
           <li>{{ problem }}</li>
