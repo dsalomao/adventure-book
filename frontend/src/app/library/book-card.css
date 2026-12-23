@@ -106,6 +106,19 @@ h3 {
   background: linear-gradient(90deg, #8f5414, #a8741a);
 }
 
+.saved {
+  display: grid;
+  gap: 0.5rem;
+  margin-top: auto;
+}
+
+.restart {
+  justify-self: center;
+  color: inherit;
+  font-size: 0.8125rem;
+}
+
+.restart:focus-visible,
 .begin:focus-visible {
   outline: 2px solid #a8641a;
   outline-offset: 2px;

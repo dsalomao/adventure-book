@@ -2,6 +2,8 @@ import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
+import { Game } from '../game/game';
+import { SavedGames } from '../game/saved-games';
 import { Book } from './book';
 import { Library } from './library';
 
@@ -33,20 +35,38 @@ const BROKEN: Book = {
   problems: ['The file is empty'],
 };
 
+const GAME: Game = {
+  id: 'game-1',
+  bookId: 'lamp',
+  bookTitle: 'The Lamp',
+  health: 10,
+  maxHealth: 10,
+  moveNumber: 1,
+  status: 'IN_PROGRESS',
+  consequence: null,
+  text: 'The stairs stop.',
+  options: ['Jump'],
+};
+
 describe('Library', () => {
   let fixture: ComponentFixture<Library>;
   let page: HTMLElement;
   let http: HttpTestingController;
 
   beforeEach(() => {
+    localStorage.clear();
     TestBed.configureTestingModule({
       providers: [provideHttpClient(), provideHttpClientTesting(), provideRouter([])],
     });
+    http = TestBed.inject(HttpTestingController);
+    open();
+  });
+
+  function open(): void {
     fixture = TestBed.createComponent(Library);
     page = fixture.nativeElement;
-    http = TestBed.inject(HttpTestingController);
     fixture.detectChanges();
-  });
+  }
 
   async function load(books: Book[] = [LAMP, BROKEN]): Promise<void> {
     http.expectOne('/api/books').flush(books);
@@ -92,6 +112,22 @@ describe('Library', () => {
     }
     expect(card).toContain('14 chapters');
     expect(page.querySelector('article a')!.getAttribute('href')).toBe('/books/lamp/play');
+  });
+
+  it('offers to continue a saved game or to start over', async () => {
+    await load();
+    fixture.destroy();
+    TestBed.inject(SavedGames).keep({ ...GAME, bookId: 'lamp' });
+    // A book that broke after the game was saved.
+    TestBed.inject(SavedGames).keep({ ...GAME, bookId: 'broken' });
+    open();
+    await load();
+
+    const links = [...page.querySelectorAll('article a')];
+    expect(links.map((link) => [link.textContent.trim(), link.getAttribute('href')])).toEqual([
+      ['Continue Quest', '/games/game-1'],
+      ['Start over', '/books/lamp/play'],
+    ]);
   });
 
   it('says why a book cannot be played and leaves out what is unknown', async () => {

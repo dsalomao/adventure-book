@@ -1,5 +1,6 @@
 import { httpResource } from '@angular/common/http';
-import { Component, computed, signal, WritableSignal } from '@angular/core';
+import { Component, computed, inject, signal, WritableSignal } from '@angular/core';
+import { SavedGames } from '../game/saved-games';
 import { Icon } from '../icon';
 import { Book, DIFFICULTIES, Difficulty } from './book';
 import { BookCard } from './book-card';
@@ -15,6 +16,9 @@ import { filterBooks } from './book-filter';
 export class Library {
   protected readonly difficulties = DIFFICULTIES;
   protected readonly books = httpResource<Book[]>(() => '/api/books');
+
+  /** The game to continue in each book, by book id. */
+  protected readonly savedGameIds = inject(SavedGames).gameIds();
 
   protected readonly search = signal('');
   protected readonly selectedGenres = signal<ReadonlySet<string>>(new Set());

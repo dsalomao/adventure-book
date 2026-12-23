@@ -37,7 +37,24 @@
     </ul>
   }
 
-  @if (book().playable) {
+  @if (book().playable && savedGameId()) {
+    <div class="saved">
+      <a
+        class="begin"
+        [routerLink]="['/games', savedGameId()]"
+        [attr.aria-label]="'Continue Quest: ' + book().title"
+      >
+        <app-icon name="book" /> Continue Quest
+      </a>
+      <a
+        class="restart"
+        [routerLink]="['/books', book().id, 'play']"
+        [attr.aria-label]="'Start over: ' + book().title"
+      >
+        Start over
+      </a>
+    </div>
+  } @else if (book().playable) {
     <a
       class="begin"
       [routerLink]="['/books', book().id, 'play']"

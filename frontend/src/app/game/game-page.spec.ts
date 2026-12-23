@@ -1,3 +1,4 @@
+import { Location } from '@angular/common';
 import { provideHttpClient } from '@angular/common/http';
 import {
   HttpTestingController,
@@ -8,6 +9,7 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { Game } from './game';
 import { GamePage } from './game-page';
+import { SavedGames } from './saved-games';
 
 const STARTED: Game = {
   id: 'game-1',
@@ -22,7 +24,8 @@ const STARTED: Game = {
   options: ['Climb', 'Knock'],
 };
 const MOVED: Game = { ...STARTED, moveNumber: 1, text: 'The stairs stop.', options: ['Jump'] };
-const CHOICES_URL = '/api/games/game-1/choices';
+const GAME_URL = '/api/games/game-1';
+const CHOICES_URL = `${GAME_URL}/choices`;
 
 describe('GamePage', () => {
   let fixture: ComponentFixture<GamePage>;
@@ -30,15 +33,32 @@ describe('GamePage', () => {
   let http: HttpTestingController;
 
   beforeEach(() => {
+    localStorage.clear();
     TestBed.configureTestingModule({
       providers: [provideHttpClient(), provideHttpClientTesting(), provideRouter([])],
     });
-    fixture = TestBed.createComponent(GamePage);
-    fixture.componentRef.setInput('bookId', 'lamp');
-    page = fixture.nativeElement;
     http = TestBed.inject(HttpTestingController);
-    fixture.detectChanges();
+    open('bookId', 'lamp');
   });
+
+  function open(parameter: 'bookId' | 'gameId', value: string): void {
+    fixture = TestBed.createComponent(GamePage);
+    fixture.componentRef.setInput(parameter, value);
+    page = fixture.nativeElement;
+    fixture.detectChanges();
+  }
+
+  /** Leaves the page that starts a game and opens the address of a saved one. */
+  async function reopen(): Promise<TestRequest> {
+    await start();
+    fixture.destroy();
+    open('gameId', 'game-1');
+    return http.expectOne({ method: 'GET', url: GAME_URL });
+  }
+
+  function savedGameIds() {
+    return TestBed.inject(SavedGames).gameIds();
+  }
 
   afterEach(() => http.verify());
 
@@ -210,6 +230,95 @@ describe('GamePage', () => {
 
     expect(page.querySelector('[role=alert]')!.textContent).toContain('There is no such book.');
     expect(page.querySelector('button')).toBeNull();
+  });
+
+  it('gives a new game an address of its own, so that a reload opens it again', async () => {
+    await start();
+
+    expect(TestBed.inject(Location).path()).toBe('/games/game-1');
+  });
+
+  it('continues a saved game with its health and last consequence', async () => {
+    const consequence = { text: 'Your knee hits the edge.', healthChange: -4 };
+    await answer(await reopen(), { ...MOVED, health: 6, consequence });
+
+    expect(page.querySelector('.health')!.textContent).toContain('6 / 10');
+    expect(page.querySelector('.consequence')!.textContent).toContain('Your knee hits the edge.');
+    button('Jump').click();
+    expect(http.expectOne(CHOICES_URL).request.body.moveNumber).toBe(1);
+  });
+
+  it('tries again to open a saved game that got no answer', async () => {
+    await fail(await reopen(), 503);
+
+    button('Try again').click();
+    await answer(http.expectOne(GAME_URL), MOVED);
+
+    expect(page.textContent).toContain('The stairs stop.');
+  });
+
+  it('forgets a saved game that the server does not have', async () => {
+    TestBed.inject(SavedGames).keep(MOVED);
+    await fail(await reopen(), 404, { detail: 'There is no such game', reason: 'UNKNOWN_GAME' });
+
+    expect(page.querySelector('[role=alert]')!.textContent).toContain('There is no such game.');
+    expect(savedGameIds()).toEqual({});
+  });
+
+  it('keeps an earlier game until the first choice in a new one, and none after the end', async () => {
+    TestBed.inject(SavedGames).keep({ ...MOVED, id: 'earlier' });
+    await start();
+    expect(savedGameIds()).toEqual({ lamp: 'earlier' });
+
+    button('Climb').click();
+    await answer(http.expectOne(CHOICES_URL), MOVED);
+    expect(savedGameIds()).toEqual({ lamp: 'game-1' });
+
+    button('Jump').click();
+    await answer(http.expectOne(CHOICES_URL), { ...MOVED, moveNumber: 2, status: 'WON' });
+    expect(savedGameIds()).toEqual({});
+  });
+
+  it('says that the progress is saved once the server confirms it', async () => {
+    await start();
+    button('Save Progress').click();
+    expect(page.textContent).not.toContain('is saved');
+    await answer(http.expectOne(GAME_URL), STARTED);
+
+    expect(page.textContent).toContain('Your progress is saved.');
+    expect(savedGameIds()).toEqual({ lamp: 'game-1' });
+
+    button('Climb').click();
+    await answer(http.expectOne(CHOICES_URL), MOVED);
+    expect(page.textContent).not.toContain('is saved');
+  });
+
+  it('does not claim that the progress is saved without a confirmation', async () => {
+    await start();
+    button('Climb').click();
+    await answer(http.expectOne(CHOICES_URL), MOVED);
+
+    button('Save Progress').click();
+    await answer(http.expectOne(GAME_URL), STARTED);
+    expect(page.textContent).toContain('did not confirm');
+    expect(page.textContent).toContain('The stairs stop.');
+
+    button('Save Progress').click();
+    await fail(http.expectOne(GAME_URL), 503);
+    expect(page.textContent).toContain('did not confirm');
+    expect(button('Jump').disabled).toBe(false);
+  });
+
+  it('catches up with a game that moved on in another tab', async () => {
+    await start();
+    button('Climb').click();
+    await fail(http.expectOne(CHOICES_URL), 409, { detail: 'This choice is not for the move' });
+
+    button('Show where the game is now').click();
+    await answer(http.expectOne(GAME_URL), MOVED);
+
+    expect(page.querySelector('[role=alert]')).toBeNull();
+    expect(button('Jump').disabled).toBe(false);
   });
 
   it.each([

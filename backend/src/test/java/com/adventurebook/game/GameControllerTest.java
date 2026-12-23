@@ -1,8 +1,10 @@
 package com.adventurebook.game;
 
+import com.adventurebook.domain.GameSession;
 import com.adventurebook.domain.GameStatus;
 import com.adventurebook.domain.MoveResult.MoveMade;
 import com.adventurebook.game.GameController.ConsequenceView;
+import com.adventurebook.game.GameReply.Accepted;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
@@ -11,6 +13,7 @@ import org.springframework.test.web.servlet.assertj.MvcTestResult;
 
 import java.util.HashMap;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.TimeoutException;
 
@@ -143,6 +146,59 @@ class GameControllerTest {
         assertThat(choose("not-a-uuid", 0, 0)).hasStatus(HttpStatus.BAD_REQUEST);
     }
 
+    @Test
+    void showsASavedGameTheWayItsLastChoiceDid() throws Exception {
+        post(direct, body(COMMAND_ID, "good"));
+        assertThat(get(COMMAND_ID)).hasStatusOk().bodyJson().extractingPath("$.text").isEqualTo("Start");
+        String afterChoice = choose(COMMAND_ID, 0, 0).getResponse().getContentAsString();
+
+        assertThat(afterChoice).contains("Ouch");
+        assertThat(get(COMMAND_ID)).hasStatusOk().bodyJson().isStrictlyEqualTo(afterChoice);
+    }
+
+    @Test
+    void answers404ForAGameThatDoesNotExist() {
+        assertThat(get(COMMAND_ID)).hasStatus(HttpStatus.NOT_FOUND)
+                .bodyJson().extractingPath("$.reason").isEqualTo("UNKNOWN_GAME");
+    }
+
+    @Test
+    void refusesASavedGameWhenItsBookIsGoneOrNoLongerPlayable() {
+        games.put(COMMAND_ID, gameOf("missing"));
+        assertThat(get(COMMAND_ID)).hasStatus(HttpStatus.NOT_FOUND)
+                .bodyJson().extractingPath("$.reason").isEqualTo("UNKNOWN_BOOK");
+
+        games.put(COMMAND_ID, gameOf("broken"));
+        assertThat(get(COMMAND_ID)).hasStatus(HttpStatus.CONFLICT)
+                .bodyJson().extractingPath("$.reason").isEqualTo("BOOK_NOT_PLAYABLE");
+    }
+
+    @Test
+    void answers503AndNot404WhileTheGamesCannotBeRead() {
+        GameQueries unavailable = gameId -> {
+            throw new GamesUnavailableException("Loading", null);
+        };
+
+        assertThat(get(unavailable, COMMAND_ID)).hasStatus(HttpStatus.SERVICE_UNAVAILABLE);
+    }
+
+    private static StoredGame gameOf(String bookId) {
+        var game = new GameSession(COMMAND_ID, bookId, 7, 10, 0, GameStatus.IN_PROGRESS);
+        return new StoredGame(game, UUID.fromString(COMMAND_ID), new Accepted(game, null));
+    }
+
+    private MvcTestResult get(String gameId) {
+        return get(id -> Optional.ofNullable(games.get(id)), gameId);
+    }
+
+    private static MvcTestResult get(GameQueries queries, String gameId) {
+        GameCommands none = command -> {
+            throw new AssertionError("Reading a game must not send a command");
+        };
+        return MockMvcTester.of(new GameController(none, queries, TestBooks.CATALOG))
+                .get().uri("/api/games/" + gameId).exchange();
+    }
+
     private static MoveMade move(int healthBefore, int healthAfter, String consequenceText) {
         return new MoveMade(COMMAND_ID, 1, 0, 7, 8, healthBefore, healthAfter, consequenceText, GameStatus.IN_PROGRESS);
     }
@@ -161,7 +217,7 @@ class GameControllerTest {
     }
 
     private static MvcTestResult post(GameCommands commands, String path, String body) {
-        return MockMvcTester.of(new GameController(commands, TestBooks.CATALOG))
+        return MockMvcTester.of(new GameController(commands, id -> Optional.empty(), TestBooks.CATALOG))
                 .post().uri(path).contentType(MediaType.APPLICATION_JSON).content(body).exchange();
     }
 

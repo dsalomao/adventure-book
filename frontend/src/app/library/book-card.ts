@@ -12,6 +12,9 @@ import { Book, DIFFICULTIES } from './book';
 export class BookCard {
   readonly book = input.required<Book>();
 
+  /** The game that the player can continue in this book. */
+  readonly savedGameId = input<string>();
+
   protected readonly difficulty = computed(() =>
     DIFFICULTIES.find(({ value }) => value === this.book().difficulty),
   );

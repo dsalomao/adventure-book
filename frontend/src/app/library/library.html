@@ -62,7 +62,7 @@
 
     <ul class="books">
       @for (book of visibleBooks(); track book.id) {
-        <li><app-book-card [book]="book" /></li>
+        <li><app-book-card [book]="book" [savedGameId]="savedGameIds[book.id]" /></li>
       }
     </ul>
     <p class="message" role="status">

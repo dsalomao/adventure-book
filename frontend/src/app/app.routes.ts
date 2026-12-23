@@ -5,5 +5,6 @@ import { Library } from './library/library';
 export const routes: Routes = [
   { path: '', component: Library },
   { path: 'books/:bookId/play', component: GamePage },
+  { path: 'games/:gameId', component: GamePage },
   { path: '**', redirectTo: '' },
 ];

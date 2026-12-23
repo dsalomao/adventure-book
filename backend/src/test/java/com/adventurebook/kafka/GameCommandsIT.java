@@ -12,11 +12,14 @@ import org.apache.kafka.common.serialization.StringSerializer;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.health.contributor.Status;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.SpringBootTest.WebEnvironment;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
+import org.springframework.kafka.config.StreamsBuilderFactoryBean;
+import org.springframework.util.FileSystemUtils;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.kafka.KafkaContainer;
@@ -25,6 +28,7 @@ import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.nio.file.Path;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
@@ -45,6 +49,12 @@ class GameCommandsIT {
 
     @Autowired
     GamesHealthIndicator gamesHealth;
+
+    @Autowired
+    StreamsBuilderFactoryBean streams;
+
+    @Value("${spring.kafka.streams.state-dir}")
+    String stateDir;
 
     @LocalServerPort
     int port;
@@ -89,6 +99,38 @@ class GameCommandsIT {
             assertThat(first.body()).contains(last ? "\"status\":\"WON\"" : "\"status\":\"IN_PROGRESS\"");
         }
         assertThat(committedRecords(Topics.GAME_EVENTS, gameId)).hasSize(1 + winningPath.length);
+    }
+
+    @Test
+    void aSavedGameIsReadBackAsItWasAfterTheLastChoice() throws Exception {
+        String gameId = UUID.randomUUID().toString();
+        assertThat(read(gameId).statusCode()).isEqualTo(404);
+        startGame(gameId, "the-lamp-at-gull-rock");
+        String afterChoice = choose(gameId, choiceBody(0, 1)).body();
+
+        // Nothing promises that the store shows a commit as early as the reply to it arrives.
+        await().atMost(Duration.ofSeconds(5)).untilAsserted(() ->
+                assertThat(read(gameId).body()).isEqualTo(afterChoice));
+    }
+
+    /** A new backend has no local copy of the games, so it can only have them from Kafka. */
+    @Test
+    void aSavedGameSurvivesTheLossOfTheLocalStore() throws Exception {
+        String gameId = UUID.randomUUID().toString();
+        startGame(gameId, "the-lamp-at-gull-rock");
+        String afterChoice = choose(gameId, choiceBody(0, 1)).body();
+
+        streams.stop();
+        try {
+            assertThat(read(gameId).statusCode()).isEqualTo(503);
+            FileSystemUtils.deleteRecursively(Path.of(stateDir));
+        } finally {
+            streams.start();
+        }
+        waitUntilGamesAreReady();
+
+        assertThat(read(gameId).body()).isEqualTo(afterChoice);
+        assertThat(choose(gameId, choiceBody(1, 1)).statusCode()).isEqualTo(200);
     }
 
     @Test
@@ -138,14 +180,23 @@ class GameCommandsIT {
                 .formatted(UUID.randomUUID(), moveNumber, optionIndex);
     }
 
+    private HttpResponse<String> read(String gameId) throws Exception {
+        return send(request("/api/games/" + gameId));
+    }
+
     private HttpResponse<String> post(String path, String body) throws Exception {
+        return send(request(path)
+                .header("Content-Type", "application/json")
+                .POST(HttpRequest.BodyPublishers.ofString(body)));
+    }
+
+    private HttpRequest.Builder request(String path) {
+        return HttpRequest.newBuilder(URI.create("http://localhost:" + port + path));
+    }
+
+    private static HttpResponse<String> send(HttpRequest.Builder request) throws Exception {
         try (HttpClient client = HttpClient.newHttpClient()) {
-            return client.send(
-                    HttpRequest.newBuilder(URI.create("http://localhost:" + port + path))
-                            .header("Content-Type", "application/json")
-                            .POST(HttpRequest.BodyPublishers.ofString(body))
-                            .build(),
-                    HttpResponse.BodyHandlers.ofString());
+            return client.send(request.build(), HttpResponse.BodyHandlers.ofString());
         }
     }
 

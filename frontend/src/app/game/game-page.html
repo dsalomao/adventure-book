@@ -2,13 +2,28 @@
   <a routerLink="/"><app-icon name="back" /> Back to Library</a>
   @if (game(); as game) {
     <h1><app-icon name="book" /> {{ game.bookTitle }}</h1>
-    <p class="health" [class.low]="game.health <= 3">
-      <app-icon name="heart" /> Health {{ game.health }} / {{ game.maxHealth }}
-    </p>
+    <div class="state">
+      <p class="health" [class.low]="game.health <= 3">
+        <app-icon name="heart" /> Health {{ game.health }} / {{ game.maxHealth }}
+      </p>
+      @if (game.status === 'IN_PROGRESS') {
+        <button type="button" [disabled]="retry() || refusal()" (click)="save(game)">
+          <app-icon name="save" /> Save Progress
+        </button>
+      }
+    </div>
   }
 </header>
 
 <main>
+  <!-- At the top, next to the button that asks for it. -->
+  <p class="saved" role="status">
+    @if (saved()) {
+      Your progress is saved. You can leave now and continue from the library.
+    } @else if (saved() === false) {
+      The game server did not confirm that your progress is saved. Try again in a moment.
+    }
+  </p>
   @if (game(); as game) {
     <article>
       <div #story class="story" tabindex="-1">
@@ -35,7 +50,7 @@
             <li>
               <button
                 type="button"
-                [disabled]="waiting() || unanswered() || refusal()"
+                [disabled]="waiting() || retry() || refusal()"
                 (click)="choose(game, $index, $event)"
               >
                 <span class="number">{{ $index + 1 }}</span>
@@ -53,20 +68,24 @@
     </article>
   }
 
-  @if (unanswered(); as command) {
+  @if (retry(); as retry) {
     <p class="message" role="alert">
       The game server did not answer. You can safely try again.
-      <button type="button" (click)="send(command)">Try again</button>
+      <button type="button" (click)="retry()">Try again</button>
     </p>
   } @else if (refusal()) {
     <p class="message" role="alert">
       {{ refusal() }}.
+      <!-- The game can have moved on in another tab. -->
+      @if (game(); as game) {
+        <button type="button" (click)="load(game.id)">Show where the game is now</button>
+      }
       <a routerLink="/">Back to Library</a>
     </p>
   }
   <p class="message" role="status">
     @if (waiting()) {
-      <span class="waiting">{{ game() ? 'Turning the page…' : 'Opening the book…' }}</span>
+      <span class="waiting">{{ waiting() }}</span>
     }
   </p>
 </main>
