@@ -2,13 +2,31 @@
   <a routerLink="/"><app-icon name="back" /> Back to Library</a>
   @if (game(); as game) {
     <h1><app-icon name="book" /> {{ game.bookTitle }}</h1>
+    <p class="health" [class.low]="game.health <= 3">
+      <app-icon name="heart" /> Health {{ game.health }} / {{ game.maxHealth }}
+    </p>
   }
 </header>
 
 <main>
   @if (game(); as game) {
     <article>
-      <p #story class="story" tabindex="-1">{{ game.text }}</p>
+      <div #story class="story" tabindex="-1">
+        @if (game.consequence; as consequence) {
+          <p
+            class="consequence"
+            [class.loss]="consequence.healthChange < 0"
+            [class.gain]="consequence.healthChange > 0"
+          >
+            {{ consequence.text }}
+            <strong>{{ describe(consequence.healthChange, game.health) }}</strong>
+          </p>
+        }
+        <!-- A player who died never got to a next section, so there is only the cause to read. -->
+        @if (game.status !== 'LOST') {
+          <p class="section">{{ game.text }}</p>
+        }
+      </div>
 
       @if (game.status === 'IN_PROGRESS') {
         <h2 id="question">What do you choose?</h2>

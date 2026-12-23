@@ -57,12 +57,72 @@ article {
   box-shadow: 0 2px 8px rgb(94 75 67 / 6%);
 }
 
-/* Books can separate paragraphs with line breaks. */
-.story {
+.health {
+  display: flex;
+  align-items: center;
+  gap: 0.375rem;
+  justify-self: end;
   margin: 0;
+  font-size: 0.875rem;
+  white-space: nowrap;
+}
+
+.health app-icon,
+.health.low {
+  color: #a3352a;
+}
+
+.health.low {
+  font-weight: bold;
+}
+
+.story {
   outline: 0;
   line-height: 1.7;
+}
+
+.story p {
+  margin: 0;
+}
+
+/* Books can separate paragraphs with line breaks. */
+.section {
   white-space: pre-line;
+}
+
+.consequence {
+  padding: 0.625rem 0.875rem;
+  border-left: 3px solid #a8641a;
+  background: #f5ebe0;
+  font-style: italic;
+}
+
+.consequence + .section {
+  margin-top: 1rem;
+}
+
+.consequence strong {
+  display: block;
+  font-size: 0.875rem;
+  font-style: normal;
+}
+
+.loss {
+  border-color: #a3352a;
+  background: #faece8;
+}
+
+.loss strong {
+  color: #a3352a;
+}
+
+.gain {
+  border-color: #3f6b35;
+  background: #edf3e8;
+}
+
+.gain strong {
+  color: #3f6b35;
 }
 
 h2 {

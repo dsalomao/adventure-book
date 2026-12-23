@@ -1,6 +1,7 @@
 package com.adventurebook.game;
 
 import com.adventurebook.domain.GameSession;
+import com.adventurebook.domain.MoveResult.MoveMade;
 import com.fasterxml.jackson.annotation.JsonSubTypes;
 import com.fasterxml.jackson.annotation.JsonTypeInfo;
 import com.fasterxml.jackson.annotation.JsonTypeName;
@@ -12,9 +13,12 @@ import java.util.List;
 @JsonSubTypes({@JsonSubTypes.Type(GameReply.Accepted.class), @JsonSubTypes.Type(GameReply.Rejected.class)})
 public sealed interface GameReply {
 
-    /** @param game the state after the command */
+    /**
+     * @param game the state after the command
+     * @param move the move that led to it, or null when the command started the game
+     */
     @JsonTypeName("Accepted")
-    record Accepted(GameSession game) implements GameReply {
+    record Accepted(GameSession game, MoveMade move) implements GameReply {
     }
 
     /** @param problems why the book cannot be played, and empty for the other reasons */

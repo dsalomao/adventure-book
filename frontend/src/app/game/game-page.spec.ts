@@ -14,8 +14,10 @@ const STARTED: Game = {
   bookId: 'lamp',
   bookTitle: 'The Lamp',
   health: 10,
+  maxHealth: 10,
   moveNumber: 0,
   status: 'IN_PROGRESS',
+  consequence: null,
   text: 'The door swings.',
   options: ['Climb', 'Knock'],
 };
@@ -89,6 +91,58 @@ describe('GamePage', () => {
     expect(page.textContent).toContain('The stairs stop.');
     expect(page.textContent).not.toContain('Knock');
     expect(button('Jump').disabled).toBe(false);
+  });
+
+  it('shows the health and what a choice did to it, until the next choice', async () => {
+    await start();
+    expect(page.querySelector('.health')!.textContent).toContain('10 / 10');
+    expect(page.querySelector('.consequence')).toBeNull();
+
+    button('Climb').click();
+    const consequence = { text: 'Your knee hits the edge.', healthChange: -4 };
+    await answer(http.expectOne(CHOICES_URL), { ...MOVED, health: 6, consequence });
+
+    expect(page.querySelector('.health')!.textContent).toContain('6 / 10');
+    expect(page.querySelector('.consequence')!.textContent).toContain('Your knee hits the edge.');
+    expect(page.querySelector('.consequence')!.textContent).toContain('You lose 4 health');
+    expect(page.textContent).toContain('The stairs stop.');
+
+    button('Jump').click();
+    await answer(http.expectOne(CHOICES_URL), { ...MOVED, health: 6, moveNumber: 2 });
+
+    expect(page.querySelector('.consequence')).toBeNull();
+  });
+
+  it.each([
+    [3, 'You gain 3 health'],
+    [0, 'Health unchanged'],
+  ])('describes a health change of %i', async (healthChange, description) => {
+    await start();
+    button('Climb').click();
+    await answer(http.expectOne(CHOICES_URL), {
+      ...MOVED,
+      consequence: { text: 'The soup is hot.', healthChange },
+    });
+
+    expect(page.querySelector('.consequence strong')!.textContent).toBe(description);
+  });
+
+  it('tells a player who died why, and not the section they already read', async () => {
+    await start();
+    button('Climb').click();
+    await answer(http.expectOne(CHOICES_URL), {
+      ...STARTED,
+      health: 0,
+      moveNumber: 1,
+      status: 'LOST',
+      options: [],
+      consequence: { text: 'You fall.', healthChange: -10 },
+    });
+
+    expect(page.querySelector('.health')!.textContent).toContain('0 / 10');
+    expect(page.querySelector('.consequence')!.textContent).toContain('You fall.');
+    expect(page.querySelector('.end h2')!.textContent).toBe('You did not survive');
+    expect(page.textContent).not.toContain('The door swings.');
   });
 
   it('sends one choice when the player clicks again before the answer', async () => {

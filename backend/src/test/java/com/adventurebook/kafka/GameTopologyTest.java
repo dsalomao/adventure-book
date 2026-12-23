@@ -67,7 +67,7 @@ class GameTopologyTest {
                 .contains("\"change\":{\"type\":\"GameStarted\",\"game\":" + GAME + "}");
         var reply = replies.readKeyValue();
         assertThat(reply.key).isEqualTo(ID);
-        assertThat(reply.value).isEqualTo("{\"type\":\"Accepted\",\"game\":" + GAME + "}");
+        assertThat(reply.value).isEqualTo("{\"type\":\"Accepted\",\"game\":" + GAME + ",\"move\":null}");
         assertThat(events.isEmpty()).isTrue();
         assertThat(replies.isEmpty()).isTrue();
     }
@@ -100,7 +100,7 @@ class GameTopologyTest {
                         "consequenceText":"Ouch","status":"WON"}}""".formatted(ID));
         var answers = replies.readValuesToList();
         assertThat(answers).hasSize(3);
-        assertThat(answers.get(1)).contains("\"health\":7");
+        assertThat(answers.get(1)).contains("\"health\":7", "\"consequenceText\":\"Ouch\"");
         assertThat(answers.get(2)).isEqualTo(answers.get(1));
     }
 
