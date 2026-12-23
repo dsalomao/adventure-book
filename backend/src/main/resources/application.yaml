@@ -6,6 +6,19 @@ spring:
     admin:
       # Stop at startup when the topics cannot be created, instead of failing on the first move.
       fail-fast: true
+    streams:
+      # Also names the consumer group and the topic that backs up the games. A new name loses them.
+      application-id: adventure-book
+      properties:
+        processing.guarantee: exactly_once_v2
+        # Keeps the local copy of the games after a crash, instead of loading them all again.
+        enable.transactional.statestores: true
+        # One bad command goes to the dead-letter topic and must not stop the other games.
+        deserialization.exception.handler: org.apache.kafka.streams.errors.LogAndContinueExceptionHandler
+        processing.exception.handler: org.apache.kafka.streams.errors.LogAndContinueProcessingExceptionHandler
+        errors.dead.letter.queue.topic.name: game-commands-dlq
+        # After a crash, the restarted backend waits this long before it can take over. The default is 45 s.
+        main.consumer.session.timeout.ms: 10000
 
 management:
   endpoints:

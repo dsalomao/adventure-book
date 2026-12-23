@@ -1,0 +1,5 @@
+# Added to the main application.yaml. Each start gets an empty store, because its broker is new too.
+spring:
+  kafka:
+    streams:
+      state-dir: target/kafka-streams/${random.uuid}
