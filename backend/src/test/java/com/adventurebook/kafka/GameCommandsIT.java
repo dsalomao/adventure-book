@@ -34,10 +34,10 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
 
-/** Starts games over HTTP, with every command and reply going through a real broker. */
+/** Plays games over HTTP, with every command and reply going through a real broker. */
 @Testcontainers
 @SpringBootTest(webEnvironment = WebEnvironment.RANDOM_PORT)
-class StartGameIT {
+class GameCommandsIT {
 
     @Container
     @ServiceConnection
@@ -67,6 +67,28 @@ class StartGameIT {
         assertThat(retry.statusCode()).isEqualTo(201);
         assertThat(retry.body()).isEqualTo(first.body());
         assertThat(committedRecords(Topics.GAME_EVENTS, commandId)).hasSize(1);
+    }
+
+    @Test
+    void playsABookToItsEndAndCountsEachChoiceOnce() throws Exception {
+        String gameId = UUID.randomUUID().toString();
+        startGame(gameId, "the-lamp-at-gull-rock");
+        int[] winningPath = {1, 1, 0, 1};
+
+        for (int move = 0; move < winningPath.length; move++) {
+            String choice = choiceBody(move, winningPath[move]);
+            HttpResponse<String> first = choose(gameId, choice);
+            assertThat(first.statusCode()).isEqualTo(200);
+            assertThat(first.body()).contains("\"moveNumber\":" + (move + 1));
+
+            // The same command again is a retry. Another command for the same move is a double click.
+            assertThat(choose(gameId, choice).body()).isEqualTo(first.body());
+            assertThat(choose(gameId, choiceBody(move, winningPath[move])).statusCode()).isEqualTo(409);
+
+            boolean last = move == winningPath.length - 1;
+            assertThat(first.body()).contains(last ? "\"status\":\"WON\"" : "\"status\":\"IN_PROGRESS\"");
+        }
+        assertThat(committedRecords(Topics.GAME_EVENTS, gameId)).hasSize(1 + winningPath.length);
     }
 
     @Test
@@ -104,9 +126,22 @@ class StartGameIT {
 
     private HttpResponse<String> startGame(String commandId, String bookId) throws Exception {
         String body = "{ \"commandId\": \"%s\", \"bookId\": \"%s\" }".formatted(commandId, bookId);
+        return post("/api/games", body);
+    }
+
+    private HttpResponse<String> choose(String gameId, String body) throws Exception {
+        return post("/api/games/" + gameId + "/choices", body);
+    }
+
+    private static String choiceBody(int moveNumber, int optionIndex) {
+        return "{ \"commandId\": \"%s\", \"moveNumber\": %d, \"optionIndex\": %d }"
+                .formatted(UUID.randomUUID(), moveNumber, optionIndex);
+    }
+
+    private HttpResponse<String> post(String path, String body) throws Exception {
         try (HttpClient client = HttpClient.newHttpClient()) {
             return client.send(
-                    HttpRequest.newBuilder(URI.create("http://localhost:" + port + "/api/games"))
+                    HttpRequest.newBuilder(URI.create("http://localhost:" + port + path))
                             .header("Content-Type", "application/json")
                             .POST(HttpRequest.BodyPublishers.ofString(body))
                             .build(),

@@ -38,8 +38,13 @@
   }
 
   @if (book().playable) {
-    <!-- Enabled together with the game screen. -->
-    <button type="button" disabled><app-icon name="star" /> Begin Quest</button>
+    <a
+      class="begin"
+      [routerLink]="['/books', book().id, 'play']"
+      [attr.aria-label]="'Begin Quest: ' + book().title"
+    >
+      <app-icon name="star" /> Begin Quest
+    </a>
   } @else {
     <div class="problems">
       <h4><app-icon name="warning" /> This book cannot be played</h4>

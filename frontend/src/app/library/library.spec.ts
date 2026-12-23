@@ -1,6 +1,7 @@
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { provideRouter } from '@angular/router';
 import { Book } from './book';
 import { Library } from './library';
 
@@ -39,7 +40,7 @@ describe('Library', () => {
 
   beforeEach(() => {
     TestBed.configureTestingModule({
-      providers: [provideHttpClient(), provideHttpClientTesting()],
+      providers: [provideHttpClient(), provideHttpClientTesting(), provideRouter([])],
     });
     fixture = TestBed.createComponent(Library);
     page = fixture.nativeElement;
@@ -90,7 +91,7 @@ describe('Library', () => {
       expect(card).toContain(text);
     }
     expect(card).toContain('14 chapters');
-    expect(card).toContain('Begin Quest');
+    expect(page.querySelector('article a')!.getAttribute('href')).toBe('/books/lamp/play');
   });
 
   it('says why a book cannot be played and leaves out what is unknown', async () => {

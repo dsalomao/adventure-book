@@ -1,0 +1,54 @@
+<header>
+  <a routerLink="/"><app-icon name="back" /> Back to Library</a>
+  @if (game(); as game) {
+    <h1><app-icon name="book" /> {{ game.bookTitle }}</h1>
+  }
+</header>
+
+<main>
+  @if (game(); as game) {
+    <article>
+      <p #story class="story" tabindex="-1">{{ game.text }}</p>
+
+      @if (game.status === 'IN_PROGRESS') {
+        <h2 id="question">What do you choose?</h2>
+        <ol aria-labelledby="question">
+          @for (option of game.options; track $index) {
+            <li>
+              <button
+                type="button"
+                [disabled]="waiting() || unanswered() || refusal()"
+                (click)="choose(game, $index, $event)"
+              >
+                <span class="number">{{ $index + 1 }}</span>
+                {{ option }}
+              </button>
+            </li>
+          }
+        </ol>
+      } @else {
+        <div class="end">
+          <h2>{{ game.status === 'WON' ? 'The End' : 'You did not survive' }}</h2>
+          <a routerLink="/">Choose another adventure</a>
+        </div>
+      }
+    </article>
+  }
+
+  @if (unanswered(); as command) {
+    <p class="message" role="alert">
+      The game server did not answer. You can safely try again.
+      <button type="button" (click)="send(command)">Try again</button>
+    </p>
+  } @else if (refusal()) {
+    <p class="message" role="alert">
+      {{ refusal() }}.
+      <a routerLink="/">Back to Library</a>
+    </p>
+  }
+  <p class="message" role="status">
+    @if (waiting()) {
+      <span class="waiting">{{ game() ? 'Turning the page…' : 'Opening the book…' }}</span>
+    }
+  </p>
+</main>

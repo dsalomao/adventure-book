@@ -19,7 +19,9 @@ public final class TestBooks {
                         { "id": 7, "text": "Start", "type": "BEGIN", "options": [
                           { "description": "Jump", "gotoId": 8,
                             "consequence": { "type": "LOSE_HEALTH", "value": 3, "text": "Ouch" } },
-                          { "description": "Walk", "gotoId": 8 }
+                          { "description": "Walk", "gotoId": 8 },
+                          { "description": "Fall", "gotoId": 8,
+                            "consequence": { "type": "LOSE_HEALTH", "value": 10, "text": "Crash" } }
                         ] },
                         { "id": 8, "text": "Done", "type": "END" }
                       ]

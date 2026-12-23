@@ -84,6 +84,27 @@ class GameTopologyTest {
     }
 
     @Test
+    void aChoiceIsStoredAsOneEventAlsoWhenItIsSentTwice() {
+        String choice = """
+                {"type":"ChooseOption","commandId":"8f8f3f3c-31b0-4f0e-9d0c-5b0c8d2f9a77","gameId":"%s",\
+                "optionIndex":0,"moveNumber":0}""".formatted(ID);
+        commands.pipeInput(ID, START);
+        commands.pipeInput(ID, choice);
+        commands.pipeInput(ID, choice);
+
+        assertThat(events.readValuesToList()).hasSize(2).last().asString()
+                .contains("\"commandId\":\"8f8f3f3c-31b0-4f0e-9d0c-5b0c8d2f9a77\"")
+                .contains("""
+                        "change":{"type":"OptionChosen","move":{"gameId":"%s","moveNumber":1,"optionIndex":0,\
+                        "fromSectionId":7,"toSectionId":8,"healthBefore":10,"healthAfter":7,\
+                        "consequenceText":"Ouch","status":"WON"}}""".formatted(ID));
+        var answers = replies.readValuesToList();
+        assertThat(answers).hasSize(3);
+        assertThat(answers.get(1)).contains("\"health\":7");
+        assertThat(answers.get(2)).isEqualTo(answers.get(1));
+    }
+
+    @Test
     void aRefusedCommandGivesAReplyButNoEvent() {
         commands.pipeInput(ID, START.replace("good", "missing"));
 

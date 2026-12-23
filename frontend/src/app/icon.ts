@@ -2,6 +2,7 @@ import { Component, computed, input } from '@angular/core';
 
 /** Outlines on a 24 by 24 grid. */
 const PATHS = {
+  back: 'M20 12H4M10 6l-6 6 6 6',
   book: 'M12 6v14M12 6c-2-1.5-5-2-9-2v14c4 0 7 .5 9 2 2-1.5 5-2 9-2V4c-4 0-7 .5-9 2z',
   clock: 'M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18zM12 7v5l3 2',
   filter: 'M3 5h18l-7 8v6l-4 2v-8z',

@@ -86,7 +86,7 @@ h3 {
   gap: 0.25rem;
 }
 
-button {
+.begin {
   display: flex;
   align-items: center;
   justify-content: center;
@@ -99,10 +99,16 @@ button {
   color: #fff;
   font: inherit;
   font-size: 0.875rem;
+  text-decoration: none;
 }
 
-button:disabled {
-  opacity: 0.55;
+.begin:hover {
+  background: linear-gradient(90deg, #8f5414, #a8741a);
+}
+
+.begin:focus-visible {
+  outline: 2px solid #a8641a;
+  outline-offset: 2px;
 }
 
 .problems {
