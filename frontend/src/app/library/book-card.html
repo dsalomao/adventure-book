@@ -1,0 +1,53 @@
+<article>
+  <h3>{{ book().title }}</h3>
+  @if (book().author) {
+    <p class="author">by {{ book().author }}</p>
+  }
+  @if (book().description) {
+    <p class="description">{{ book().description }}</p>
+  }
+
+  @if (difficulty() || book().genre) {
+    <p class="badges">
+      @if (difficulty(); as difficulty) {
+        <span class="badge" [class]="difficulty.value.toLowerCase()">{{ difficulty.label }}</span>
+      }
+      @if (book().genre) {
+        <span class="badge">{{ book().genre }}</span>
+      }
+    </p>
+  }
+
+  @if (book().duration || book().sectionCount) {
+    <p class="facts">
+      @if (book().duration) {
+        <span><app-icon name="clock" /> {{ book().duration }}</span>
+      }
+      @if (book().sectionCount; as count) {
+        <span><app-icon name="book" /> {{ count }} {{ count === 1 ? 'chapter' : 'chapters' }}</span>
+      }
+    </p>
+  }
+
+  @if (book().tags.length) {
+    <ul class="badges" aria-label="Tags">
+      @for (tag of book().tags; track tag) {
+        <li class="badge tag">{{ tag }}</li>
+      }
+    </ul>
+  }
+
+  @if (book().playable) {
+    <!-- Enabled together with the game screen. -->
+    <button type="button" disabled><app-icon name="star" /> Begin Quest</button>
+  } @else {
+    <div class="problems">
+      <h4>This book cannot be played</h4>
+      <ul>
+        @for (problem of book().problems; track problem) {
+          <li>{{ problem }}</li>
+        }
+      </ul>
+    </div>
+  }
+</article>

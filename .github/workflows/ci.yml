@@ -40,12 +40,14 @@ jobs:
       - run: npm test -- --watch=false
       - run: npm run build
 
-  # Starts everything the way the README says and asks the backend, through the frontend, for its health.
+  # Starts everything the way the README says, then asks the backend, through the frontend, for its health
+  # and for a book that can be played.
   docker-compose:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
       - run: docker compose up --build --wait
       - run: curl -fsS http://localhost:4200/api/health
+      - run: curl -fsS http://localhost:4200/api/books | grep '"playable":true'
       - if: failure()
         run: docker compose logs

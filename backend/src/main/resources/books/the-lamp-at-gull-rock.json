@@ -1,0 +1,209 @@
+{
+  "title": "The Lamp at Gull Rock",
+  "author": "Ines Harrow",
+  "difficulty": "MEDIUM",
+  "description": "For the first time in sixty years the lighthouse is dark, and the night ferry is due at midnight. Row out to Gull Rock, find the missing keeper and bring back the light before the storm decides for you.",
+  "genre": "Mystery",
+  "duration": "5-10 min",
+  "tags": ["Lighthouse", "Storm", "Rescue"],
+  "sections": [
+    {
+      "id": 1,
+      "text": "The lamp at Gull Rock is out for the first time in sixty years, and the night ferry is due at midnight with two hundred people on board. You have rowed out from the harbour through a rising sea. The lighthouse door swings in the wind. You call for Maren, the old keeper, and nobody answers.",
+      "type": "BEGIN",
+      "options": [
+        { "description": "Climb the stairs of the tower", "gotoId": 10 },
+        { "description": "Look for Maren in her cottage", "gotoId": 20 },
+        { "description": "Walk towards a faint light down on the rocks", "gotoId": 30 }
+      ]
+    },
+    {
+      "id": 10,
+      "text": "On the third landing the stairs stop. The storm has torn out six steps, and through the hole you can hear the sea. Beside you a small window opens onto the maintenance ladder outside.",
+      "type": "NODE",
+      "options": [
+        {
+          "description": "Jump across the gap",
+          "gotoId": 40,
+          "consequence": {
+            "type": "LOSE_HEALTH",
+            "value": 4,
+            "text": "You make it, but your knee hits the iron edge with all your weight behind it."
+          }
+        },
+        {
+          "description": "Squeeze through the window and take the ladder",
+          "gotoId": 11,
+          "consequence": {
+            "type": "LOSE_HEALTH",
+            "value": 2,
+            "text": "Hail drives into your face and numbs your fingers."
+          }
+        },
+        { "description": "Go back down to the door", "gotoId": 1 }
+      ]
+    },
+    {
+      "id": 11,
+      "text": "Halfway up the ladder the whole island lies below you. Down on the rocks a lantern is moving, slowly, from side to side. Somebody is signalling.",
+      "type": "NODE",
+      "options": [
+        { "description": "Keep climbing to the lamp room", "gotoId": 40 },
+        { "description": "Climb down and hurry to the lantern", "gotoId": 30 }
+      ]
+    },
+    {
+      "id": 20,
+      "text": "The cottage is empty, but the stove is still warm and a pot of fish soup stands on it. Maren's coat is gone from its hook. Her logbook lies open on the table.",
+      "type": "NODE",
+      "options": [
+        {
+          "description": "Eat a bowl of soup before anything else",
+          "gotoId": 21,
+          "consequence": {
+            "type": "GAIN_HEALTH",
+            "value": 3,
+            "text": "The soup is salty and very hot. You can feel your hands again."
+          }
+        },
+        { "description": "Read the logbook", "gotoId": 22 },
+        { "description": "Go back to the lighthouse door", "gotoId": 1 }
+      ]
+    },
+    {
+      "id": 21,
+      "text": "You put the bowl down. The clock above the stove says half past eleven. The logbook is still open at today's page.",
+      "type": "NODE",
+      "options": [
+        { "description": "Read the logbook", "gotoId": 22 },
+        { "description": "Go back to the lighthouse door", "gotoId": 1 }
+      ]
+    },
+    {
+      "id": 22,
+      "text": "The last entry is an hour old: \"Took the brass pin out of the lens to clean it. Heard shouting from the rocks. Went to look, pin in my pocket.\" Below it Maren has drawn the old coal hoist, which runs from behind the woodpile straight up to the lamp room.",
+      "type": "NODE",
+      "options": [
+        { "description": "Ride the coal hoist up to the lamp room", "gotoId": 40 },
+        { "description": "Go down to the rocks and find Maren", "gotoId": 30 }
+      ]
+    },
+    {
+      "id": 30,
+      "text": "Maren is trapped in a gully with the water up to her waist, holding her lantern above the waves. The shouting she heard was only a seal, she calls, and now her boot is stuck. Every wave comes a little higher than the last.",
+      "type": "NODE",
+      "options": [
+        {
+          "description": "Wade in and pull her out",
+          "gotoId": 31,
+          "consequence": {
+            "type": "LOSE_HEALTH",
+            "value": 5,
+            "text": "A wave throws you against the rocks before you get hold of her coat."
+          }
+        },
+        {
+          "description": "Fetch the rope from your boat and throw it to her",
+          "gotoId": 31,
+          "consequence": {
+            "type": "LOSE_HEALTH",
+            "value": 2,
+            "text": "She is heavier than she looks. The wet rope burns through your palms."
+          }
+        },
+        { "description": "Leave her for now and run to the tower", "gotoId": 10 }
+      ]
+    },
+    {
+      "id": 31,
+      "text": "Maren sits on the stones and coughs up half the sea. Then she presses a brass pin into your hand. \"The lens has to turn,\" she says. \"Captains know this rock by its flash. A light that stands still means the harbour mouth, and they would steer straight for it.\"",
+      "type": "NODE",
+      "options": [
+        {
+          "description": "Bring her to the cottage and warm up together",
+          "gotoId": 32,
+          "consequence": {
+            "type": "GAIN_HEALTH",
+            "value": 3,
+            "text": "Two bowls of soup, one blanket, no conversation. It helps."
+          }
+        },
+        {
+          "description": "Run up the tower and jump the broken stairs",
+          "gotoId": 41,
+          "consequence": {
+            "type": "LOSE_HEALTH",
+            "value": 4,
+            "text": "You clear the gap, slip on the far side and slide back until a railing stops you."
+          }
+        }
+      ]
+    },
+    {
+      "id": 32,
+      "text": "The clock says ten minutes to midnight. Maren points her spoon at the back wall. \"Coal hoist, behind the woodpile. My knees are too old for it and yours are not.\"",
+      "type": "NODE",
+      "options": [
+        { "description": "Ride the hoist up with the pin in your pocket", "gotoId": 41 }
+      ]
+    },
+    {
+      "id": 40,
+      "text": "The lamp room smells of oil and cold metal. The lamp itself is fine, but the great lens stands still, and there is an empty hole in the gears where a pin should be. To the west you can already see the lights of the ferry.",
+      "type": "NODE",
+      "options": [
+        {
+          "description": "Light the lamp and turn the lens by hand until morning",
+          "gotoId": 100,
+          "consequence": {
+            "type": "LOSE_HEALTH",
+            "value": 6,
+            "text": "The lens weighs two tonnes, and it takes a little more from you with every turn."
+          }
+        },
+        {
+          "description": "Go out on the gallery and ring the storm bell",
+          "gotoId": 101,
+          "consequence": {
+            "type": "LOSE_HEALTH",
+            "value": 4,
+            "text": "The wind slams you into the railing, again and again, while you pull the rope."
+          }
+        },
+        { "description": "Go down to the rocks and look for the missing pin", "gotoId": 30 }
+      ]
+    },
+    {
+      "id": 41,
+      "text": "You stand in the lamp room with the pin in your hand. The spring that drives the lens is wound tight and the gears tremble. A brake lever sticks out of the wall. Out in the west the ferry is close enough for you to count its windows.",
+      "type": "NODE",
+      "options": [
+        { "description": "Pull the brake first, then fit the pin", "gotoId": 102 },
+        {
+          "description": "Push the pin in at once, there is no time",
+          "gotoId": 102,
+          "consequence": {
+            "type": "LOSE_HEALTH",
+            "value": 3,
+            "text": "The gears jump forward and catch your knuckles."
+          }
+        }
+      ]
+    },
+    {
+      "id": 100,
+      "text": "Eight seconds to a turn, all night long. The ferry sees the flash, swings wide of the rock and sounds its horn. When the sun comes up you can no longer lift your arms, and Maren limps in with two cups of coffee. She holds yours for you.",
+      "type": "END"
+    },
+    {
+      "id": 101,
+      "text": "The ferry cannot see the rock, but the captain hears the bell and stops the engines. They wait out the storm in deep water, two hundred cold and angry people, every one of them alive. In the morning the captain rows over to shake your hand.",
+      "type": "END"
+    },
+    {
+      "id": 102,
+      "text": "The pin slides home, the lamp catches, and the lens begins to turn. One long beam sweeps over the water, touches the ferry and moves on. The ship answers with its horn. Down at the cottage door Maren raises her spoon. The lamp at Gull Rock is lit.",
+      "type": "END"
+    }
+  ]
+}

@@ -1,0 +1,140 @@
+header {
+  padding: 3rem 1.5rem;
+  background: radial-gradient(circle at 50% 0, #75605a, #5e4b43 70%);
+  color: #faf8f5;
+  text-align: center;
+}
+
+h1 {
+  margin: 0 0 1rem;
+  color: #f0b93a;
+  font-size: clamp(2rem, 7vw, 3.5rem);
+}
+
+header p {
+  max-width: 40rem;
+  margin: 0 auto;
+  font-size: 1.125rem;
+  line-height: 1.5;
+}
+
+header .available {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.625rem;
+  margin-top: 1.75rem;
+  font-size: 0.9375rem;
+}
+
+.available app-icon {
+  color: #f0b93a;
+  font-size: 1.25rem;
+}
+
+main {
+  max-width: 64rem;
+  margin: 0 auto;
+  padding: 2.5rem 1.5rem;
+}
+
+h2 {
+  margin: 0 0 0.75rem;
+  font-size: 1.875rem;
+  text-align: center;
+}
+
+.intro {
+  max-width: 36rem;
+  margin: 0 auto 2rem;
+  color: #75655c;
+  line-height: 1.5;
+  text-align: center;
+}
+
+.search {
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+  max-width: 24rem;
+  margin: 0 auto;
+  padding: 0 0.75rem;
+  border: 1px solid #efe0cf;
+  border-radius: 0.5rem;
+  background: #f5ebe0;
+  color: #75655c;
+}
+
+.search:focus-within,
+button:focus-visible {
+  outline: 2px solid #a8641a;
+  outline-offset: 2px;
+}
+
+input {
+  flex: 1;
+  min-width: 0;
+  padding: 0.625rem 0;
+  border: 0;
+  outline: 0;
+  background: none;
+  color: #3b2e28;
+  font: inherit;
+  font-size: 0.9375rem;
+}
+
+input::placeholder {
+  color: #75655c;
+}
+
+.filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  margin: 1rem 0 1.75rem;
+}
+
+.label {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  color: #75655c;
+  font-size: 0.875rem;
+}
+
+button {
+  padding: 0.25rem 0.75rem;
+  border: 1px solid #efe0cf;
+  border-radius: 1rem;
+  background: #f5ebe0;
+  color: inherit;
+  font: inherit;
+  font-size: 0.8125rem;
+  font-weight: bold;
+  cursor: pointer;
+}
+
+button:hover {
+  border-color: #a8641a;
+}
+
+button[aria-pressed='true'] {
+  border-color: #5e4b43;
+  background: #5e4b43;
+  color: #faf8f5;
+}
+
+.books {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(18rem, 100%), 1fr));
+  gap: 1rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.message {
+  text-align: center;
+}
