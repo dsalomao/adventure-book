@@ -1,0 +1,20 @@
+<header>
+  <h1>Adventure Awaits</h1>
+  <p>
+    Embark on epic quests where every choice shapes your destiny. Explore mystical realms, solve
+    ancient mysteries, and become the hero of your own story.
+  </p>
+</header>
+
+<main>
+  <p role="status">
+    @if (health.error()) {
+      The game server is not available. Check that the backend and Kafka are running.
+    } @else if (health.hasValue()) {
+      The game server is ready.
+    } @else {
+      Connecting to the game server…
+    }
+  </p>
+  <router-outlet />
+</main>

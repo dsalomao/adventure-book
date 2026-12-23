@@ -1,0 +1,19 @@
+spring:
+  application:
+    name: adventure-book
+  kafka:
+    bootstrap-servers: localhost:9092
+    admin:
+      # Stop at startup when the topics cannot be created, instead of failing on the first move.
+      fail-fast: true
+
+management:
+  endpoints:
+    web:
+      # The client reaches everything on the server under /api, so health is at /api/health.
+      base-path: /api
+      exposure:
+        include: health
+  endpoint:
+    health:
+      show-components: always
