@@ -19,9 +19,11 @@ import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.time.Duration;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.awaitility.Awaitility.await;
 
 /** Starts the application against a real broker, in the version Docker Compose uses. */
 @Testcontainers
@@ -62,15 +64,19 @@ class KafkaSetupIT {
                 .isEqualTo("compact");
     }
 
+    /** Health is down until the games are loaded, which takes a few seconds after the start. */
     @Test
-    void reportsKafkaInTheHealthCheck() throws Exception {
+    void reportsKafkaAndTheGamesInTheHealthCheck() {
         try (HttpClient client = HttpClient.newHttpClient()) {
-            HttpResponse<String> response = client.send(
-                    HttpRequest.newBuilder(URI.create("http://localhost:" + port + "/api/health")).build(),
-                    HttpResponse.BodyHandlers.ofString());
+            await().atMost(Duration.ofSeconds(60)).untilAsserted(() -> {
+                HttpResponse<String> response = client.send(
+                        HttpRequest.newBuilder(URI.create("http://localhost:" + port + "/api/health")).build(),
+                        HttpResponse.BodyHandlers.ofString());
 
-            assertThat(response.statusCode()).isEqualTo(200);
-            assertThat(response.body()).contains("\"kafka\":{\"status\":\"UP\"}");
+                assertThat(response.statusCode()).isEqualTo(200);
+                assertThat(response.body()).contains(
+                        "\"kafka\":{\"status\":\"UP\"}", "\"games\":{\"status\":\"UP\"}");
+            });
         }
     }
 

@@ -7,7 +7,8 @@ An interactive adventure book, built with Java, Spring Boot, Kafka and Angular.
 - The game rules are in place, in `backend/src/main/java/com/adventurebook/domain`.
 - The home page lists the books, with search and filters. Books that break the rules are listed with
   the reasons and cannot be played.
-- Playing a book comes next, so "Begin Quest" is still disabled.
+- The backend can start a game, with every command and reply going through Kafka.
+- The game screen comes next, so "Begin Quest" is still disabled.
 
 ## Run it
 
@@ -48,18 +49,18 @@ http://localhost:8080. Stop the Compose `backend` and `frontend` first, as they 
 
 | Command                                    | What it runs                                          |
 | ------------------------------------------ | ----------------------------------------------------- |
-| `cd backend && ./mvnw test`                | The game rules and the library. Does not need Docker. |
+| `cd backend && ./mvnw test`                | Everything that needs no broker, and so no Docker.    |
 | `cd backend && ./mvnw verify`              | The same, plus the application against a real Kafka.  |
 | `cd frontend && npm test -- --watch=false` | The client.                                           |
 
 GitHub Actions runs all of these on every pull request, then starts the whole setup with Docker
-Compose, checks its health and asks it for the books.
+Compose, checks its health, asks it for the books and starts a game.
 
 ## How it fits together
 
 The browser talks only to the backend, and Kafka is the only storage: there is no
-database. The backend creates these topics when it starts. They stay empty until the game is
-built.
+database. The backend creates these topics when it starts. `books` stays empty until books can be
+added.
 
 | Topic               | Holds                                | Kept for               |
 | ------------------- | ------------------------------------ | ---------------------- |
@@ -69,11 +70,49 @@ built.
 | `game-commands-dlq` | Commands that could not be processed | 30 days                |
 | `books`             | Each book                            | Latest version of each |
 
-The game topics are keyed by game id, so the messages of one game stay in order.
+The game topics are keyed by game id, so the messages of one game stay in order. Kafka Streams also
+creates `adventure-book-games-changelog`, its backup of the current state of each game.
 
 The game rules use nothing but the JDK, and a test fails if they start to depend on Spring or Kafka.
 
 The setup has one Kafka broker and one copy of the data. That suits a demo, not production.
+
+### The path of a command
+
+1. The client calls the backend with a command id that it made up.
+2. The backend writes the command to `game-commands` and waits up to 3 seconds for the reply.
+3. A Kafka Streams processor reads the game from its `games` store and asks the plain Java rules what
+   happens.
+4. It writes the new state, one event and the reply. They are committed together or not at all
+   (`exactly_once_v2`). Commits happen every 100 ms, so an answer takes about that long.
+5. The backend gets the committed reply, finds the waiting request by its correlation id, and answers.
+
+When no reply comes, the answer is 503 and nobody knows yet whether the command was processed. The
+client sends it again with the same command id: the store remembers the last command of each game and
+its reply, so the retry gets that reply and nothing happens twice.
+
+A command that cannot be read goes to `game-commands-dlq`, and the next ones are processed as usual.
+
+`/api/health` is down until the games are loaded from Kafka, a few seconds after a start, or about
+10 seconds after a crash.
+
+### Start a game
+
+```
+curl -i http://localhost:8080/api/games -H 'Content-Type: application/json' \
+  -d '{"commandId": "3f0c8a52-6f0e-4a55-9a59-0f6d1f6c7a11", "bookId": "the-lamp-at-gull-rock"}'
+```
+
+| Answer | When                                                                        |
+| ------ | --------------------------------------------------------------------------- |
+| 201    | The game started. Has its health, move number, and the first section        |
+| 400    | The command id or book id is missing, or the command id is not a UUID       |
+| 404    | There is no such book                                                       |
+| 409    | The book cannot be played, or this game has started and moved on            |
+| 503    | No reply in 3 seconds. Try again with the same command id                   |
+
+The game gets the id of the command that starts it. That way a retry finds the same game.
+Run the example again to see it, and use another UUID to start another game.
 
 ## Books
 
