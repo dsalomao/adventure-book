@@ -9,14 +9,17 @@ import com.adventurebook.domain.Section;
 import com.adventurebook.game.GameCommand.ChooseOption;
 import com.adventurebook.game.GameCommand.StartGame;
 import com.adventurebook.game.GameReply.Accepted;
+import com.adventurebook.game.GameReply.Reason;
 import com.adventurebook.game.GameReply.Rejected;
 import com.adventurebook.library.BookCatalog;
+import com.adventurebook.library.LibraryBook;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.ExceptionHandler;
+import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -24,6 +27,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 
 @RestController
@@ -33,10 +37,12 @@ class GameController {
     private static final Logger LOG = LoggerFactory.getLogger(GameController.class);
 
     private final GameCommands commands;
+    private final GameQueries games;
     private final BookCatalog books;
 
-    GameController(GameCommands commands, BookCatalog books) {
+    GameController(GameCommands commands, GameQueries games, BookCatalog books) {
         this.commands = commands;
+        this.games = games;
         this.books = books;
     }
 
@@ -52,6 +58,24 @@ class GameController {
             case Accepted accepted -> ResponseEntity.status(HttpStatus.CREATED).body(view(accepted));
             case Rejected rejected -> refusal(rejected);
         };
+    }
+
+    /** Shows a saved game the way the reply to its last command did. */
+    @GetMapping("/{gameId}")
+    ResponseEntity<?> game(@PathVariable UUID gameId) {
+        Optional<StoredGame> stored = games.findById(gameId.toString());
+        if (stored.isEmpty()) {
+            return refusal(new Rejected(Reason.UNKNOWN_GAME));
+        }
+        // The book was playable when the game started, but its file may have changed since.
+        Optional<LibraryBook> book = books.findById(stored.get().game().bookId());
+        if (book.isEmpty()) {
+            return refusal(new Rejected(Reason.UNKNOWN_BOOK));
+        }
+        if (!book.get().playable()) {
+            return refusal(new Rejected(Reason.BOOK_NOT_PLAYABLE, book.get().problems()));
+        }
+        return ResponseEntity.ok(view(stored.get().lastReply()));
     }
 
     /** The numbers are objects, so that a missing one is refused and not read as 0. */
@@ -76,6 +100,12 @@ class GameController {
         LOG.warn(e.getMessage(), e.getCause());
         return problem(HttpStatus.SERVICE_UNAVAILABLE,
                 "The game did not answer in time. Try again with the same commandId.");
+    }
+
+    @ExceptionHandler
+    ResponseEntity<ProblemDetail> unavailable(GamesUnavailableException e) {
+        LOG.warn(e.getMessage(), e.getCause());
+        return problem(HttpStatus.SERVICE_UNAVAILABLE, "The saved games cannot be read now. Try again.");
     }
 
     private GameView view(Accepted accepted) {

@@ -10,7 +10,9 @@ An interactive adventure book, built with Java, Spring Boot, Kafka and Angular.
 - "Begin Quest" opens a book and plays it to an ending, with every command and reply going through
   Kafka.
 - The game screen shows the player's health, what each choice did to it, and why a player died.
-- Saving a game comes next. Until then, reloading the page starts a new game.
+- Every choice is saved. A player can close the page and continue later from the library, and
+  reloading the page keeps the game.
+- Adding books comes next.
 
 ## Run it
 
@@ -23,7 +25,7 @@ docker compose up --build --wait
 Then open http://localhost:4200. The first build downloads its dependencies, so it takes longest.
 
 `docker compose down` stops everything and keeps the data. `docker compose down -v` also deletes
-the data, which will include saved games.
+the data, which includes the saved games.
 
 ## Work on it
 
@@ -56,8 +58,8 @@ http://localhost:8080. Stop the Compose `backend` and `frontend` first, as they 
 | `cd frontend && npm test -- --watch=false` | The client.                                           |
 
 GitHub Actions runs all of these on every pull request, then starts the whole setup with Docker
-Compose, checks its health, asks it for the books, starts a game and
-makes one choice.
+Compose, checks its health, asks it for the books, starts a game and makes one choice. Last, it
+removes the containers, starts again and checks that the game is still there.
 
 ## How it fits together
 
@@ -146,8 +148,37 @@ The command id and the move number protect against different things:
 - **A double click or an old page** sends a new command for a move that is already made. Its move
   number is out of date, so it is refused.
 
-After a 503 the game screen offers only "Try again", which sends the same command. The first one may
+After a 503 for a choice, the game screen offers only "Try again", which sends the same command. The first one may
 still be processed, so another choice could be for a move that is already over.
+
+### Continue a game
+
+```
+curl -i http://localhost:8080/api/games/3f0c8a52-6f0e-4a55-9a59-0f6d1f6c7a11
+```
+
+| Answer | When                                                                         |
+| ------ | ---------------------------------------------------------------------------- |
+| 200    | The game as it was after the last choice, in the same form as that answer    |
+| 400    | The game id is not a UUID                                                    |
+| 404    | There is no such game, or its book is gone                                   |
+| 409    | Its book can no longer be played                                             |
+| 503    | The games are still being loaded from Kafka. Try again                       |
+
+This does not go through Kafka. The backend reads its `games` store directly, which Kafka Streams
+calls an interactive query. It works because the one backend holds every game. With several, each
+would hold a part, and a request would have to be passed on to the right one.
+
+**What "Save Progress" does.** A choice is stored before it is answered, so there is never anything
+unsaved. The button reads the game back from the server, and says that it is saved only when the
+server has the move on the screen. "Back to Library" pauses the game: nothing happens in it until
+the player returns.
+
+**How the library finds the game.** There are no accounts, so the server cannot tell whose game is
+whose. The browser remembers the id of the latest game in each book, and nothing else about it. The
+library then offers "Continue Quest" and "Start over". A new game replaces the earlier one at its
+first choice, or when the player saves it, so "Start over" by mistake costs nothing. In another
+browser, the address of the game (`/games/...`) opens it. Anyone who has that address can play it.
 
 ## Books
 
