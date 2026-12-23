@@ -1,0 +1,77 @@
+<header>
+  <h1><span aria-hidden="true">✨</span> Adventure Awaits <span aria-hidden="true">✨</span></h1>
+  <p>
+    Embark on epic quests where every choice shapes your destiny. Explore mystical realms, solve
+    ancient mysteries, and become the hero of your own story.
+  </p>
+  @if (books.hasValue()) {
+    <p class="available">
+      <app-icon name="book" />
+      {{ playableCount() }} Epic {{ playableCount() === 1 ? 'Adventure' : 'Adventures' }} Available
+      <app-icon name="sparkle" />
+    </p>
+  }
+</header>
+
+<main>
+  <h2><span aria-hidden="true">📚</span> The Adventure Library</h2>
+  <p class="intro">
+    Choose your next adventure from our collection of interactive tales. Each book offers unique
+    paths and multiple endings based on your choices.
+  </p>
+
+  @if (books.error()) {
+    <p class="message" role="alert">
+      The books could not be loaded. Check that the game server is running.
+      <button type="button" (click)="books.reload()">Try again</button>
+    </p>
+  } @else if (books.hasValue()) {
+    <div class="search">
+      <app-icon name="search" />
+      <input
+        #searchBox
+        type="search"
+        placeholder="Search adventures..."
+        aria-label="Search adventures"
+        [value]="search()"
+        (input)="search.set(searchBox.value)"
+      />
+    </div>
+
+    <div class="filters" role="group" aria-label="Filters">
+      <span class="label"><app-icon name="filter" /> Filters:</span>
+      @for (genre of genres(); track genre) {
+        <button
+          type="button"
+          [attr.aria-pressed]="selectedGenres().has(genre)"
+          (click)="toggle(selectedGenres, genre)"
+        >
+          {{ genre }}
+        </button>
+      }
+      @for (difficulty of difficulties; track difficulty.value) {
+        <button
+          type="button"
+          [attr.aria-pressed]="selectedDifficulties().has(difficulty.value)"
+          (click)="toggle(selectedDifficulties, difficulty.value)"
+        >
+          {{ difficulty.label }}
+        </button>
+      }
+    </div>
+
+    <ul class="books">
+      @for (book of visibleBooks(); track book.id) {
+        <li><app-book-card [book]="book" /></li>
+      }
+    </ul>
+    <p class="message" role="status">
+      @if (visibleBooks().length === 0) {
+        No adventure matches your search.
+        <button type="button" (click)="clear()">Show all books</button>
+      }
+    </p>
+  } @else {
+    <p class="message" role="status">Loading the books…</p>
+  }
+</main>
