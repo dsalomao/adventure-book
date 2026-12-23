@@ -141,6 +141,7 @@ describe('GamePage', () => {
 
     expect(page.querySelector('.health')!.textContent).toContain('0 / 10');
     expect(page.querySelector('.consequence')!.textContent).toContain('You fall.');
+    expect(page.querySelector('.consequence')!.textContent).toContain('and have none left');
     expect(page.querySelector('.end h2')!.textContent).toBe('You did not survive');
     expect(page.textContent).not.toContain('The door swings.');
   });
