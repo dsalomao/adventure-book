@@ -72,6 +72,17 @@ export class GamePage implements OnInit {
     });
   }
 
+  protected describe(healthChange: number, health: number): string {
+    if (healthChange === 0) {
+      return 'Health unchanged';
+    }
+    if (healthChange > 0) {
+      return `You gain ${healthChange} health`;
+    }
+    const loss = `You lose ${-healthChange} health`;
+    return health === 0 ? `${loss} and have none left` : loss;
+  }
+
   /** Sending the same command again is safe, because the server recognises its id. */
   protected send(command: Command): void {
     this.waiting.set(true);

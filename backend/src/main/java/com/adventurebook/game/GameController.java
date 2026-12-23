@@ -3,6 +3,7 @@ package com.adventurebook.game;
 import com.adventurebook.domain.Book;
 import com.adventurebook.domain.GameSession;
 import com.adventurebook.domain.GameStatus;
+import com.adventurebook.domain.MoveResult.MoveMade;
 import com.adventurebook.domain.Option;
 import com.adventurebook.domain.Section;
 import com.adventurebook.game.GameCommand.ChooseOption;
@@ -48,7 +49,7 @@ class GameController {
             return problem(HttpStatus.BAD_REQUEST, "commandId and bookId are required");
         }
         return switch (commands.send(new StartGame(request.commandId(), request.bookId()))) {
-            case Accepted accepted -> ResponseEntity.status(HttpStatus.CREATED).body(view(accepted.game()));
+            case Accepted accepted -> ResponseEntity.status(HttpStatus.CREATED).body(view(accepted));
             case Rejected rejected -> refusal(rejected);
         };
     }
@@ -65,7 +66,7 @@ class GameController {
         var command = new ChooseOption(
                 request.commandId(), gameId.toString(), request.optionIndex(), request.moveNumber());
         return switch (commands.send(command)) {
-            case Accepted accepted -> ResponseEntity.ok(view(accepted.game()));
+            case Accepted accepted -> ResponseEntity.ok(view(accepted));
             case Rejected rejected -> refusal(rejected);
         };
     }
@@ -77,9 +78,9 @@ class GameController {
                 "The game did not answer in time. Try again with the same commandId.");
     }
 
-    private GameView view(GameSession game) {
-        Book book = books.findById(game.bookId()).orElseThrow().book();
-        return GameView.of(game, book);
+    private GameView view(Accepted accepted) {
+        Book book = books.findById(accepted.game().bookId()).orElseThrow().book();
+        return GameView.of(accepted.game(), accepted.move(), book);
     }
 
     private static ResponseEntity<ProblemDetail> refusal(Rejected rejected) {
@@ -103,18 +104,24 @@ class GameController {
         return ResponseEntity.of(ProblemDetail.forStatusAndDetail(status, detail)).build();
     }
 
-    /** What the player may see. Consequences and section numbers stay on the server. */
+    /**
+     * What the player may see. Section numbers, and what an option would do, stay on the server.
+     *
+     * @param consequence what the last choice did to the player, or null when it did nothing
+     */
     record GameView(
             String id,
             String bookId,
             String bookTitle,
             int health,
+            int maxHealth,
             int moveNumber,
             GameStatus status,
+            ConsequenceView consequence,
             String text,
             List<String> options) {
 
-        static GameView of(GameSession game, Book book) {
+        static GameView of(GameSession game, MoveMade move, Book book) {
             Section section = book.section(game.sectionId());
             // A player who died stays in a section that still has options, but can take none of them.
             List<Option> options = game.status() == GameStatus.IN_PROGRESS ? section.options() : List.of();
@@ -123,10 +130,31 @@ class GameController {
                     book.id(),
                     book.title(),
                     game.health(),
+                    GameSession.MAX_HEALTH,
                     game.moveNumber(),
                     game.status(),
+                    ConsequenceView.of(move),
                     section.text(),
                     options.stream().map(Option::description).toList());
+        }
+    }
+
+    /**
+     * @param text         null when the book does not describe the consequence
+     * @param healthChange what the player really lost or gained, which the limits of health can make
+     *                     smaller than what the book says
+     */
+    record ConsequenceView(String text, int healthChange) {
+
+        static ConsequenceView of(MoveMade move) {
+            if (move == null) {
+                return null;
+            }
+            int healthChange = move.healthAfter() - move.healthBefore();
+            if (move.consequenceText() == null && healthChange == 0) {
+                return null;
+            }
+            return new ConsequenceView(move.consequenceText(), healthChange);
         }
     }
 }

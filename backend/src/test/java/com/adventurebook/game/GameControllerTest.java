@@ -1,5 +1,8 @@
 package com.adventurebook.game;
 
+import com.adventurebook.domain.GameStatus;
+import com.adventurebook.domain.MoveResult.MoveMade;
+import com.adventurebook.game.GameController.ConsequenceView;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
@@ -35,7 +38,8 @@ class GameControllerTest {
         assertThat(response).hasStatus(HttpStatus.CREATED).bodyJson().isStrictlyEqualTo("""
                 {
                   "id": "3f0c8a52-6f0e-4a55-9a59-0f6d1f6c7a11", "bookId": "good", "bookTitle": "Good",
-                  "health": 10, "moveNumber": 0, "status": "IN_PROGRESS",
+                  "health": 10, "maxHealth": 10, "moveNumber": 0, "status": "IN_PROGRESS",
+                  "consequence": null,
                   "text": "Start", "options": ["Jump", "Walk", "Fall"]
                 }
                 """);
@@ -75,18 +79,42 @@ class GameControllerTest {
         assertThat(choose(COMMAND_ID, 0, 1)).hasStatusOk().bodyJson().isStrictlyEqualTo("""
                 {
                   "id": "3f0c8a52-6f0e-4a55-9a59-0f6d1f6c7a11", "bookId": "good", "bookTitle": "Good",
-                  "health": 10, "moveNumber": 1, "status": "WON", "text": "Done", "options": []
+                  "health": 10, "maxHealth": 10, "moveNumber": 1, "status": "WON",
+                  "consequence": null, "text": "Done", "options": []
                 }
                 """);
     }
 
     @Test
-    void offersNoOptionsToAPlayerWhoDied() {
+    void showsWhatTheChoiceDidToThePlayer() {
+        post(direct, body(COMMAND_ID, "good"));
+
+        var response = choose(COMMAND_ID, 0, 0);
+
+        assertThat(response).hasStatusOk().bodyJson().extractingPath("$.health").isEqualTo(7);
+        assertThat(response).bodyJson().extractingPath("$.consequence")
+                .isEqualTo(Map.of("text", "Ouch", "healthChange", -3));
+    }
+
+    @Test
+    void showsTheHealthThatChangedAndNotTheValueInTheBook() {
+        assertThat(ConsequenceView.of(move(4, 0, "Crash"))).isEqualTo(new ConsequenceView("Crash", -4));
+        assertThat(ConsequenceView.of(move(10, 10, "Soup"))).isEqualTo(new ConsequenceView("Soup", 0));
+    }
+
+    @Test
+    void showsAConsequenceThatTheBookDoesNotDescribe() {
+        assertThat(ConsequenceView.of(move(10, 7, null))).isEqualTo(new ConsequenceView(null, -3));
+    }
+
+    @Test
+    void tellsAPlayerWhoDiedWhyAndOffersNoOptions() {
         post(direct, body(COMMAND_ID, "good"));
 
         var response = choose(COMMAND_ID, 0, 2);
 
         assertThat(response).hasStatusOk().bodyJson().extractingPath("$.status").isEqualTo("LOST");
+        assertThat(response).bodyJson().extractingPath("$.consequence.text").isEqualTo("Crash");
         assertThat(response).bodyJson().extractingPath("$.options").asArray().isEmpty();
     }
 
@@ -113,6 +141,10 @@ class GameControllerTest {
                     .hasStatus(HttpStatus.BAD_REQUEST);
         }
         assertThat(choose("not-a-uuid", 0, 0)).hasStatus(HttpStatus.BAD_REQUEST);
+    }
+
+    private static MoveMade move(int healthBefore, int healthAfter, String consequenceText) {
+        return new MoveMade(COMMAND_ID, 1, 0, 7, 8, healthBefore, healthAfter, consequenceText, GameStatus.IN_PROGRESS);
     }
 
     private MvcTestResult choose(String gameId, int moveNumber, int optionIndex) {

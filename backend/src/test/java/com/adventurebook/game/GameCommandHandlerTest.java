@@ -29,8 +29,8 @@ class GameCommandHandlerTest {
         Decision decision = handler.handle(null, new StartGame(COMMAND_ID, "good"));
 
         var game = new GameSession(COMMAND_ID.toString(), "good", 7, 10, 0, GameStatus.IN_PROGRESS);
-        assertThat(decision.reply()).isEqualTo(new Accepted(game));
-        assertThat(decision.stored()).isEqualTo(new StoredGame(game, COMMAND_ID, new Accepted(game)));
+        assertThat(decision.reply()).isEqualTo(new Accepted(game, null));
+        assertThat(decision.stored()).isEqualTo(new StoredGame(game, COMMAND_ID, new Accepted(game, null)));
         assertThat(decision.event().commandId()).isEqualTo(COMMAND_ID);
         assertThat(decision.event().change()).isEqualTo(new GameStarted(game));
     }
@@ -75,11 +75,11 @@ class GameCommandHandlerTest {
 
         String gameId = COMMAND_ID.toString();
         var game = new GameSession(gameId, "good", 8, 7, 1, GameStatus.WON);
-        assertThat(decision.reply()).isEqualTo(new Accepted(game));
-        assertThat(decision.stored()).isEqualTo(new StoredGame(game, choice.commandId(), new Accepted(game)));
+        var move = new MoveMade(gameId, 1, 0, 7, 8, 10, 7, "Ouch", GameStatus.WON);
+        assertThat(decision.reply()).isEqualTo(new Accepted(game, move));
+        assertThat(decision.stored()).isEqualTo(new StoredGame(game, choice.commandId(), new Accepted(game, move)));
         assertThat(decision.event().commandId()).isEqualTo(choice.commandId());
-        assertThat(decision.event().change()).isEqualTo(
-                new OptionChosen(new MoveMade(gameId, 1, 0, 7, 8, 10, 7, "Ouch", GameStatus.WON)));
+        assertThat(decision.event().change()).isEqualTo(new OptionChosen(move));
     }
 
     @Test
@@ -125,7 +125,7 @@ class GameCommandHandlerTest {
 
     private static StoredGame gameOf(String bookId) {
         var game = new GameSession(COMMAND_ID.toString(), bookId, 7, 10, 0, GameStatus.IN_PROGRESS);
-        return new StoredGame(game, COMMAND_ID, new Accepted(game));
+        return new StoredGame(game, COMMAND_ID, new Accepted(game, null));
     }
 
     private static ChooseOption choice(int optionIndex, int moveNumber) {

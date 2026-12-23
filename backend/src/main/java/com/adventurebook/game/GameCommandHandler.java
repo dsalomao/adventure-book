@@ -62,7 +62,7 @@ public class GameCommandHandler {
             return Decision.replyOnly(new Rejected(Reason.BOOK_NOT_PLAYABLE, book.problems()));
         }
         GameSession game = GameSession.start(command.gameId(), book.book());
-        return accept(command, game, new GameStarted(game));
+        return accept(command, new Accepted(game, null), new GameStarted(game));
     }
 
     private Decision choose(StoredGame current, ChooseOption command) {
@@ -79,7 +79,7 @@ public class GameCommandHandler {
             return Decision.replyOnly(new Rejected(Reason.BOOK_NOT_PLAYABLE, book.get().problems()));
         }
         return switch (game.choose(book.get().book(), command.optionIndex(), command.moveNumber())) {
-            case MoveMade move -> accept(command, game.apply(move), new OptionChosen(move));
+            case MoveMade move -> accept(command, new Accepted(game.apply(move), move), new OptionChosen(move));
             case MoveResult.Rejected rejected -> Decision.replyOnly(new Rejected(switch (rejected.reason()) {
                 case GAME_OVER -> Reason.GAME_OVER;
                 case WRONG_MOVE_NUMBER -> Reason.WRONG_MOVE_NUMBER;
@@ -88,11 +88,10 @@ public class GameCommandHandler {
         };
     }
 
-    private static Decision accept(GameCommand command, GameSession game, Change change) {
-        GameReply reply = new Accepted(game);
+    private static Decision accept(GameCommand command, Accepted reply, Change change) {
         return new Decision(
                 reply,
                 GameEvent.of(command, change),
-                new StoredGame(game, command.commandId(), reply));
+                new StoredGame(reply.game(), command.commandId(), reply));
     }
 }

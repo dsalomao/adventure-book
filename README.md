@@ -9,8 +9,8 @@ An interactive adventure book, built with Java, Spring Boot, Kafka and Angular.
   the reasons and cannot be played.
 - "Begin Quest" opens a book and plays it to an ending, with every command and reply going through
   Kafka.
-- Choices already cost or restore health on the server. Showing health and consequences on the game
-  screen comes next, and saving a game after that. Until then, reloading the page starts a new game.
+- The game screen shows the player's health, what each choice did to it, and why a player died.
+- Saving a game comes next. Until then, reloading the page starts a new game.
 
 ## Run it
 
@@ -129,11 +129,16 @@ curl -i http://localhost:8080/api/games/3f0c8a52-6f0e-4a55-9a59-0f6d1f6c7a11/cho
 
 | Answer | When                                                                            |
 | ------ | ------------------------------------------------------------------------------- |
-| 200    | The choice was made. Has the health, move number, and the next section          |
+| 200    | The choice was made. Has the health, what the choice did, and the next section  |
 | 400    | A field is missing, an id is not a UUID, or the section has no such option      |
 | 404    | There is no such game                                                           |
 | 409    | The choice is for another move, the game is over, or its book is not playable   |
 | 503    | No reply in 3 seconds. Try again with the same command id                       |
+
+`consequence` in the answer has the text from the book and `healthChange`, the health really lost or
+gained: a player with 4 health who takes 6 damage loses 4. It is `null` when the choice did nothing to
+the player. The answer never says what the next options would do, so players cannot look it up in
+their browser. The rules run only on the server, and the client shows the numbers it gets.
 
 The command id and the move number protect against different things:
 
