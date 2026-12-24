@@ -9,7 +9,10 @@ import java.util.UUID;
 
 /** What a player asked for. The type names are stored in Kafka, so renaming a class must not change them. */
 @JsonTypeInfo(use = JsonTypeInfo.Id.NAME, property = "type")
-@JsonSubTypes({@JsonSubTypes.Type(GameCommand.StartGame.class), @JsonSubTypes.Type(GameCommand.ChooseOption.class)})
+@JsonSubTypes({
+        @JsonSubTypes.Type(GameCommand.StartGame.class),
+        @JsonSubTypes.Type(GameCommand.ChooseOption.class),
+        @JsonSubTypes.Type(GameCommand.SaveGame.class)})
 public sealed interface GameCommand {
 
     /** Created by the client, which sends the same id again when it retries. */
@@ -17,8 +20,11 @@ public sealed interface GameCommand {
 
     String gameId();
 
+    /** Who sent it, or null for a guest. The server takes it from the login, never from the request. */
+    UUID playerId();
+
     @JsonTypeName("StartGame")
-    record StartGame(UUID commandId, String bookId) implements GameCommand {
+    record StartGame(UUID commandId, UUID playerId, String bookId) implements GameCommand {
 
         public StartGame {
             Objects.requireNonNull(commandId, "commandId");
@@ -37,10 +43,22 @@ public sealed interface GameCommand {
      * @param moveNumber  the move number the player saw when choosing
      */
     @JsonTypeName("ChooseOption")
-    record ChooseOption(UUID commandId, String gameId, int optionIndex, int moveNumber) implements GameCommand {
+    record ChooseOption(UUID commandId, UUID playerId, String gameId, int optionIndex, int moveNumber)
+            implements GameCommand {
 
         public ChooseOption {
             Objects.requireNonNull(commandId, "commandId");
+            Objects.requireNonNull(gameId, "gameId");
+        }
+    }
+
+    /** Makes a game the one that the player continues in its book. A guest's game becomes the player's. */
+    @JsonTypeName("SaveGame")
+    record SaveGame(UUID commandId, UUID playerId, String gameId) implements GameCommand {
+
+        public SaveGame {
+            Objects.requireNonNull(commandId, "commandId");
+            Objects.requireNonNull(playerId, "playerId");
             Objects.requireNonNull(gameId, "gameId");
         }
     }

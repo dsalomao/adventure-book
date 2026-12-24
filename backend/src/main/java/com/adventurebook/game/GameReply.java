@@ -7,6 +7,7 @@ import com.fasterxml.jackson.annotation.JsonTypeInfo;
 import com.fasterxml.jackson.annotation.JsonTypeName;
 
 import java.util.List;
+import java.util.UUID;
 
 /** The answer to a command. */
 @JsonTypeInfo(use = JsonTypeInfo.Id.NAME, property = "type")
@@ -14,11 +15,12 @@ import java.util.List;
 public sealed interface GameReply {
 
     /**
-     * @param game the state after the command
-     * @param move the move that led to it, or null when the command started the game
+     * @param game     the state after the command
+     * @param move     the last move, or null when none was made yet
+     * @param playerId whose game it is, or null for a guest's
      */
     @JsonTypeName("Accepted")
-    record Accepted(GameSession game, MoveMade move) implements GameReply {
+    record Accepted(GameSession game, MoveMade move, UUID playerId) implements GameReply {
     }
 
     /** @param problems why the book cannot be played, and empty for the other reasons */
@@ -35,6 +37,7 @@ public sealed interface GameReply {
         BOOK_NOT_PLAYABLE,
         GAME_ALREADY_STARTED,
         UNKNOWN_GAME,
+        NOT_YOUR_GAME,
         GAME_OVER,
         WRONG_MOVE_NUMBER,
         UNKNOWN_OPTION

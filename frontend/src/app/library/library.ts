@@ -1,7 +1,9 @@
 import { httpResource } from '@angular/common/http';
 import { Component, computed, inject, signal, WritableSignal } from '@angular/core';
-import { SavedGames } from '../game/saved-games';
+import { GameIds, SavedGames } from '../game/saved-games';
 import { Icon } from '../icon';
+import { Account } from '../player/account';
+import { AccountBar } from '../player/account-bar';
 import { Book, DIFFICULTIES, Difficulty } from './book';
 import { BookCard } from './book-card';
 import { filterBooks } from './book-filter';
@@ -9,16 +11,27 @@ import { filterBooks } from './book-filter';
 /** The home page: presents the game and lists the books. */
 @Component({
   selector: 'app-library',
-  imports: [BookCard, Icon],
+  imports: [AccountBar, BookCard, Icon],
   templateUrl: './library.html',
   styleUrl: './library.css',
 })
 export class Library {
+  private readonly account = inject(Account);
+  private readonly savedGames = inject(SavedGames);
+
   protected readonly difficulties = DIFFICULTIES;
   protected readonly books = httpResource<Book[]>(() => '/api/books');
 
-  /** The game to continue in each book, by book id. */
-  protected readonly savedGameIds = inject(SavedGames).gameIds();
+  /** The server knows the games of a player, and only this browser those of a guest. */
+  protected readonly playersGames = httpResource<GameIds>(() =>
+    this.account.player() ? '/api/games' : undefined,
+  );
+  protected readonly savedGameIds = computed<GameIds>(() => {
+    if (!this.account.player()) {
+      return this.savedGames.gameIds();
+    }
+    return this.playersGames.hasValue() ? this.playersGames.value() : {};
+  });
 
   protected readonly search = signal('');
   protected readonly selectedGenres = signal<ReadonlySet<string>>(new Set());

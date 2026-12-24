@@ -13,26 +13,29 @@ import java.time.Duration;
 @Configuration
 class TopicsConfiguration {
 
-    private static final int GAME_PARTITIONS = 3;
+    private static final int PARTITIONS = 3;
 
     @Bean
     KafkaAdmin.NewTopics topics() {
         return new KafkaAdmin.NewTopics(
-                gameTopic(Topics.GAME_COMMANDS, Duration.ofDays(7)),
+                topic(Topics.GAME_COMMANDS, Duration.ofDays(7)),
                 // Games live only in Kafka, so their events must never expire.
-                gameTopic(Topics.GAME_EVENTS).config(TopicConfig.RETENTION_MS_CONFIG, "-1").build(),
-                gameTopic(Topics.GAME_REPLIES, Duration.ofHours(1)),
-                gameTopic(Topics.GAME_COMMANDS_DLQ, Duration.ofDays(30)),
+                topic(Topics.GAME_EVENTS).config(TopicConfig.RETENTION_MS_CONFIG, "-1").build(),
+                topic(Topics.GAME_REPLIES, Duration.ofHours(1)),
+                topic(Topics.GAME_COMMANDS_DLQ, Duration.ofDays(30)),
+                // The accounts are kept in their store, so nothing needs these copies of the hashes for long.
+                topic(Topics.ACCOUNT_COMMANDS, Duration.ofHours(1)),
+                topic(Topics.ACCOUNT_REPLIES, Duration.ofHours(1)),
                 TopicBuilder.name(Topics.BOOKS).partitions(1).replicas(1).compact().build());
     }
 
-    private static NewTopic gameTopic(String name, Duration retention) {
-        return gameTopic(name)
+    private static NewTopic topic(String name, Duration retention) {
+        return topic(name)
                 .config(TopicConfig.RETENTION_MS_CONFIG, String.valueOf(retention.toMillis()))
                 .build();
     }
 
-    private static TopicBuilder gameTopic(String name) {
-        return TopicBuilder.name(name).partitions(GAME_PARTITIONS).replicas(1);
+    private static TopicBuilder topic(String name) {
+        return TopicBuilder.name(name).partitions(PARTITIONS).replicas(1);
     }
 }

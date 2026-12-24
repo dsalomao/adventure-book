@@ -1,4 +1,5 @@
 <header>
+  <app-account-bar />
   <h1><span aria-hidden="true">✨</span> Adventure Awaits <span aria-hidden="true">✨</span></h1>
   <p>
     Embark on epic quests where every choice shapes your destiny. Explore mystical realms, solve
@@ -25,7 +26,14 @@
       The books could not be loaded. Check that the game server is running.
       <button type="button" (click)="books.reload()">Try again</button>
     </p>
-  } @else if (books.hasValue()) {
+  } @else if (books.hasValue() && !playersGames.isLoading()) {
+    @if (playersGames.error()) {
+      <!-- Without this, a saved game would look lost. -->
+      <p class="message" role="alert">
+        Your saved games could not be loaded.
+        <button type="button" (click)="playersGames.reload()">Try again</button>
+      </p>
+    }
     <div class="search">
       <app-icon name="search" />
       <input
@@ -62,7 +70,7 @@
 
     <ul class="books">
       @for (book of visibleBooks(); track book.id) {
-        <li><app-book-card [book]="book" [savedGameId]="savedGameIds[book.id]" /></li>
+        <li><app-book-card [book]="book" [savedGameId]="savedGameIds()[book.id]" /></li>
       }
     </ul>
     <p class="message" role="status">
