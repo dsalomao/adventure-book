@@ -12,7 +12,7 @@ An interactive adventure book, built with Java, Spring Boot, Kafka and Angular.
 - The game screen shows the player's health, what each choice did to it, and why a player died.
 - Every choice is saved. A player can close the page and continue later from the library, and
   reloading the page keeps the game.
-- Adding books comes next.
+- "Add a book" on the home page adds a book from a JSON file, if the book can be played.
 
 ## Run it
 
@@ -25,7 +25,7 @@ docker compose up --build --wait
 Then open http://localhost:4200. The first build downloads its dependencies, so it takes longest.
 
 `docker compose down` stops everything and keeps the data. `docker compose down -v` also deletes
-the data, which includes the saved games.
+the data, which includes the saved games and the added books.
 
 ## Work on it
 
@@ -58,14 +58,14 @@ http://localhost:8080. Stop the Compose `backend` and `frontend` first, as they 
 | `cd frontend && npm test -- --watch=false` | The client.                                           |
 
 GitHub Actions runs all of these on every pull request, then starts the whole setup with Docker
-Compose, checks its health, asks it for the books, starts a game and makes one choice. Last, it
-removes the containers, starts again and checks that the game is still there.
+Compose, checks its health, asks it for the books, starts a game, makes one choice and adds the
+example book. Last, it removes the containers, starts again and checks that the game and the added
+book are still there.
 
 ## How it fits together
 
 The browser talks only to the backend, and Kafka is the only storage: there is no
-database. The backend creates these topics when it starts. `books` stays empty until books can be
-added.
+database. The backend creates these topics when it starts.
 
 | Topic               | Holds                                | Kept for               |
 | ------------------- | ------------------------------------ | ---------------------- |
@@ -73,7 +73,7 @@ added.
 | `game-events`       | What happened in each game           | Forever                |
 | `game-replies`      | The answer to each command           | 1 hour                 |
 | `game-commands-dlq` | Commands that could not be processed | 30 days                |
-| `books`             | Each book                            | Latest version of each |
+| `books`             | The JSON of each added book          | Forever                |
 
 The game topics are keyed by game id, so the messages of one game stay in order. Kafka Streams also
 creates `adventure-book-games-changelog`, its backup of the current state of each game.
@@ -182,8 +182,9 @@ browser, the address of the game (`/games/...`) opens it. Anyone who has that ad
 
 ## Books
 
-The books are the JSON files in `backend/src/main/resources/books`. The backend reads them once, when
-it starts, and lists them at `/api/books` without their story.
+The library has the books that come with the application and the books that users add. `/api/books`
+lists them without their story. The first ones are the JSON files in
+`backend/src/main/resources/books`, which the backend reads once, when it starts.
 
 None of the four supplied books can be played under the rules of the brief, and they are kept as they
 were supplied:
@@ -200,6 +201,36 @@ were supplied:
 The design shows a description, genre, duration and tags that the supplied files do not have. They are
 the optional fields `description`, `genre`, `duration` and `tags`, and the page leaves out what is
 missing. "Chapters" is the number of sections.
+
+### Add a book
+
+"Add a book" on the home page takes a JSON file in the format of the supplied books. The page also
+offers an [example](frontend/public/example-book.json) to start from. Without the page:
+
+```
+curl -i http://localhost:8080/api/books -H 'Content-Type: application/json' \
+  --data-binary @frontend/public/example-book.json
+```
+
+| Answer | When                                                                             |
+| ------ | -------------------------------------------------------------------------------- |
+| 201    | The book is in the library. Has what the library shows about it                  |
+| 200    | A book with the same content was already there, and nothing changed              |
+| 413    | The file is larger than 512 KB                                                   |
+| 422    | The book cannot be played. `problems` has every reason                           |
+| 503    | Not confirmed that the book is stored. Try again with the same file              |
+
+- **Only playable books are added.** The supplied files are listed with their problems, but someone
+  who adds a book is still there to correct it.
+- **The id comes from the content of the file.** Sending a file again after a lost answer cannot add
+  it twice. A corrected book is another book, even with the same title, so nobody's saved game
+  changes under them.
+- **Books are stored in the `books` topic as they were sent.** Every backend keeps a copy of the
+  whole topic in memory, which Kafka Streams calls a global table. It is loaded before the first
+  command is processed, so a game in an added book goes on after a restart. With several backends,
+  the others list a new book a moment later.
+- **Anyone can add a book, and nobody can remove one.** There are no accounts, so the backend could
+  not tell who may.
 
 Search and filters run in the browser, because it already has the whole list. A library of thousands
 of books would need them on the server.

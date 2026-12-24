@@ -1,0 +1,77 @@
+<header>
+  <a routerLink="/"><app-icon name="back" /> Back to Library</a>
+</header>
+
+<main>
+  <h1>Add a book</h1>
+  <p>
+    Choose the JSON file of a book. It joins the library for everyone if it can be played, and
+    otherwise you see what to correct.
+  </p>
+
+  <div class="actions">
+    <!-- The label is the button. The input stays reachable by keyboard and screen reader. -->
+    <label class="button" [class.disabled]="sending()">
+      <app-icon name="book" /> {{ file() ? 'Choose another file' : 'Choose a file' }}
+      <input
+        #picker
+        type="file"
+        accept=".json,application/json"
+        [disabled]="sending()"
+        (change)="choose(picker)"
+      />
+    </label>
+    @if (file(); as file) {
+      <span class="file">{{ file.name }}</span>
+      <button type="button" class="button primary" [disabled]="sending()" (click)="add(file)">
+        <app-icon name="star" /> {{ sending() ? 'Adding…' : 'Add to the library' }}
+      </button>
+    }
+  </div>
+
+  <div role="status">
+    @if (added(); as added) {
+      <div class="result success">
+        <h2>
+          {{ added.book.title }}
+          {{ added.isNew ? 'is in the library' : 'was already in the library' }}
+        </h2>
+        <p>
+          <a [routerLink]="['/books', added.book.id, 'play']">Begin Quest</a>
+          <a routerLink="/">See it in the library</a>
+        </p>
+      </div>
+    }
+  </div>
+  <div role="alert">
+    @if (refusal(); as refusal) {
+      <div class="result problems">
+        <h2><app-icon name="warning" /> {{ refusal.fileName }} was not added</h2>
+        <ul>
+          @for (problem of refusal.problems; track $index) {
+            <li>{{ problem }}</li>
+          }
+        </ul>
+        <p>Correct the file and choose it again.</p>
+      </div>
+    } @else if (noAnswer()) {
+      <p class="result problems">
+        The game server did not confirm that the book was added. You can safely try again.
+      </p>
+    }
+  </div>
+
+  <section>
+    <h2>What a book needs</h2>
+    <ul>
+      <li>A title, a difficulty (EASY, MEDIUM or HARD) and its sections.</li>
+      <li>Exactly one section of the type BEGIN, and at least one of the type END.</li>
+      <li>At least one option in every section that is not an ending.</li>
+      <li>Options that lead to sections which exist, each with its own id.</li>
+    </ul>
+    <p>
+      The easiest way to start is to change the
+      <a href="/example-book.json" download>example book</a>.
+    </p>
+  </section>
+</main>

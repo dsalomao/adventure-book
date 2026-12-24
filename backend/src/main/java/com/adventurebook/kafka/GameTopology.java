@@ -10,6 +10,7 @@ import org.apache.kafka.common.serialization.Serdes;
 import org.apache.kafka.streams.StreamsBuilder;
 import org.apache.kafka.streams.kstream.Consumed;
 import org.apache.kafka.streams.kstream.KStream;
+import org.apache.kafka.streams.kstream.Materialized;
 import org.apache.kafka.streams.kstream.Produced;
 import org.apache.kafka.streams.processor.api.ContextualProcessor;
 import org.apache.kafka.streams.processor.api.ProcessorContext;
@@ -31,6 +32,9 @@ class GameTopology {
     /** The current state of each game, by game id. */
     static final String GAMES_STORE = "games";
 
+    /** The added books, by book id. */
+    static final String BOOKS_STORE = "books";
+
     @Autowired
     void addTo(StreamsBuilder builder, GameCommandHandler handler) {
         build(builder, handler);
@@ -49,6 +53,12 @@ class GameTopology {
                 .to(Topics.GAME_EVENTS, Produced.with(Serdes.String(), JsonSerdes.of(GameEvent.class)));
         decisions.mapValues(Decision::reply)
                 .to(Topics.GAME_REPLIES, Produced.with(Serdes.String(), JsonSerdes.of(GameReply.class)));
+
+        // Every backend holds all books, whichever games it has. They are loaded before the first
+        // command, so a game in an added book goes on after a restart. The store is in memory, so
+        // there is no local copy that could differ from the topic.
+        builder.globalTable(Topics.BOOKS, Consumed.with(Serdes.String(), Serdes.ByteArray()),
+                Materialized.as(Stores.inMemoryKeyValueStore(BOOKS_STORE)));
     }
 
     private static class CommandProcessor extends ContextualProcessor<String, GameCommand, String, Decision> {

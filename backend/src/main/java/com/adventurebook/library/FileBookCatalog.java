@@ -8,7 +8,6 @@ import org.springframework.stereotype.Component;
 
 import java.io.IOException;
 import java.util.Arrays;
-import java.util.Comparator;
 import java.util.List;
 import java.util.stream.Collectors;
 
@@ -25,8 +24,7 @@ class FileBookCatalog implements BookCatalog {
     FileBookCatalog() throws IOException {
         books = Arrays.stream(new PathMatchingResourcePatternResolver().getResources(FILES))
                 .map(this::load)
-                .sorted(Comparator.comparing(LibraryBook::playable).reversed()
-                        .thenComparing(LibraryBook::title))
+                .sorted(LISTING_ORDER)
                 .toList();
     }
 
@@ -40,9 +38,7 @@ class FileBookCatalog implements BookCatalog {
         String id = file.getFilename().replace(".json", "");
         LibraryBook book;
         try {
-            book = reader.read(id, file.getContentAsByteArray());
-        } catch (UnreadableBookException e) {
-            book = LibraryBook.unreadable(id, titleFrom(id), e.getMessage());
+            book = reader.readForListing(id, titleFrom(id), file.getContentAsByteArray());
         } catch (IOException e) {
             LOG.error("Cannot open book file {}", file, e);
             book = LibraryBook.unreadable(id, titleFrom(id), "The file could not be opened");
