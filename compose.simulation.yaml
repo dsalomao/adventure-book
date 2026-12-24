@@ -1,0 +1,12 @@
+# Turns the simulation on. Used on top of compose.yaml:
+#
+#   docker compose -f compose.yaml -f compose.simulation.yaml up --build --wait
+#
+# The name gives it containers and data of its own, because simulated games stay in the event log
+# forever and must not mix with real ones.
+name: adventure-book-simulation
+
+services:
+  backend:
+    environment:
+      SIMULATION_ENABLED: "true"

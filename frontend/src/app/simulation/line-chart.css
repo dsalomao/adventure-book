@@ -1,0 +1,87 @@
+:host {
+  display: block;
+  min-width: 0;
+  padding: 1rem;
+  border: 1px solid #f0e4d3;
+  border-radius: 0.5rem;
+  background: #fdfbf9;
+}
+
+h2 {
+  display: flex;
+  justify-content: space-between;
+  margin: 0 0 0.5rem;
+  font-size: 1rem;
+}
+
+h2 span {
+  color: #75655c;
+  font-size: 0.8125rem;
+  font-weight: normal;
+}
+
+svg {
+  display: block;
+  width: 100%;
+}
+
+path {
+  fill: none;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.dashed {
+  stroke-width: 1.5;
+  stroke-dasharray: 6 4;
+  stroke-linecap: butt;
+}
+
+.grid {
+  stroke: #ece3d8;
+}
+
+.crosshair {
+  stroke: #75655c;
+}
+
+text {
+  fill: #75655c;
+  font-size: 10px;
+  font-variant-numeric: tabular-nums;
+}
+
+.value {
+  text-anchor: end;
+}
+
+ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 1rem;
+  margin: 0.5rem 0 0;
+  padding: 0;
+  color: #75655c;
+  font-size: 0.8125rem;
+  list-style: none;
+}
+
+li {
+  display: flex;
+  align-items: center;
+  gap: 0.375rem;
+}
+
+strong {
+  color: #3b2e28;
+  font-variant-numeric: tabular-nums;
+}
+
+.key {
+  width: 1rem;
+}
+
+.key .dashed {
+  stroke-dasharray: 4 2;
+}

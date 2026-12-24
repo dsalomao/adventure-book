@@ -14,6 +14,7 @@ An interactive adventure book, built with Java, Spring Boot, Kafka and Angular.
   reloading the page keeps the game.
 - A player can create an account, and then finds their games in any browser. A guest can play too.
 - "Add a book" on the home page adds a book from a JSON file, if the book can be played.
+- An optional page, off by default, simulates many players at once and shows what Kafka does.
 
 ## Run it
 
@@ -310,6 +311,41 @@ curl -i http://localhost:8080/api/books -H 'Content-Type: application/json' \
 
 Search and filters run in the browser, because it already has the whole list. A library of thousands
 of books would need them on the server.
+
+## Simulation
+
+A page that lets up to 5,000 simulated users play at once, to see how the application behaves under
+load. It is off by default. To turn it on, stop the normal setup, which uses the same ports, and run:
+
+```
+docker compose -f compose.yaml -f compose.simulation.yaml up --build --wait
+```
+
+Then open http://localhost:4200/simulation, press "Simulate" and move the slider. The page shows some
+of the events as they arrive, and three charts: events per second, the time until an answer, and how
+many commands wait for one.
+
+- **It has data of its own.** Events are never deleted, so simulated games must not mix with real
+  ones. This setup has its own containers and Kafka volume. The same command with `down -v` instead
+  of `up --build --wait` deletes them, and leaves the normal setup alone.
+- **It is a module of its own.** Everything is in the `simulation` packages of the backend and the
+  client, behind the setting `simulation.enabled` (`SIMULATION_ENABLED=true`). Without it, the
+  producers, the listener and the page are not there. `GET /api/simulation` still tells the client
+  that the simulation is off, and `/simulation` then says how to turn it on.
+- **Three producers send commands as different users.** The commands go through Kafka and the game
+  rules like those of a real player with an account, but do not pass through HTTP. So the charts show
+  the limits of Kafka and the processing, and not of the web server.
+- **The page shows what really arrived.** A listener reads `game-events` from Kafka, and the backend
+  passes a summary on to the page twice a second (server-sent events). At high volume the page
+  animates a few single events and adds up the others, such as "+2,400 more events". The numbers
+  and charts count all of them.
+- **It stops by itself** when no page is open.
+
+When Kafka falls behind, the "events in Kafka" line drops below "asked for" and the time until an
+answer grows. At most 3,000 commands wait at the same time, and what comes on top is not sent.
+
+This first version runs with one backend. It shows how much one can take, not yet what adding more
+would do.
 
 ## Assumptions
 
