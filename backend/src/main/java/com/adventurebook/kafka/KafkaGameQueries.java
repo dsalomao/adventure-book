@@ -22,17 +22,18 @@ class KafkaGameQueries implements GameQueries {
 
     @Override
     public Optional<StoredGame> findById(String gameId) {
-        return find(GameTopology.GAMES_STORE, gameId);
+        return find(GameTopology.GAMES_STORE, gameId, StoredGame.class);
     }
 
     @Override
     public PlayerGames findByPlayer(UUID playerId) {
-        return this.<PlayerGames>find(GameTopology.PLAYER_GAMES_STORE, playerId.toString()).orElse(PlayerGames.NONE);
+        return find(GameTopology.PLAYER_GAMES_STORE, playerId.toString(), PlayerGames.class)
+                .orElse(PlayerGames.NONE);
     }
 
-    private <V> Optional<V> find(String storeName, String key) {
+    private <V> Optional<V> find(String storeName, String key, Class<V> type) {
         try {
-            return stores.find(storeName, key);
+            return stores.find(storeName, key, type);
         } catch (InvalidStateStoreException e) {
             throw new GamesUnavailableException("The games cannot be read now", e);
         }

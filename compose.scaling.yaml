@@ -1,0 +1,83 @@
+# The simulation with one to three backends, to see what adding backends does:
+#
+#   docker compose -f compose.scaling.yaml up --build --wait
+#   docker compose -f compose.scaling.yaml --profile more up --wait
+#
+# The second command adds two backends while the first one works. It has containers and data of its
+# own, like compose.simulation.yaml.
+name: adventure-book-scaling
+
+x-backend: &backend
+  build: backend
+  image: adventure-book-scaling-backend
+  depends_on:
+    kafka:
+      condition: service_healthy
+  healthcheck:
+    test: curl -fsS http://localhost:8080/api/health
+    interval: 5s
+    timeout: 5s
+    retries: 36
+
+# Little processor time each, so that one backend reaches its limit before the machine does.
+x-limited: &limited
+  <<: *backend
+  cpus: 0.5
+
+# Java usually gets faster for minutes while it runs, which would look like an effect of adding
+# backends. With only its quick compiler, a backend soon has the speed that it keeps.
+x-quick-start: &quick-start "-XX:TieredStopAtLevel=1 -Xmx512m"
+
+services:
+  kafka:
+    extends:
+      file: compose.yaml
+      service: kafka
+
+  # Each backend tells the others where they can ask it for its games.
+  backend-1:
+    <<: *limited
+    environment:
+      SPRING_KAFKA_BOOTSTRAP_SERVERS: kafka:19092
+      SPRING_KAFKA_STREAMS_PROPERTIES_APPLICATION_SERVER: backend-1:8080
+      JAVA_TOOL_OPTIONS: *quick-start
+
+  backend-2:
+    <<: *limited
+    profiles: [more]
+    environment:
+      SPRING_KAFKA_BOOTSTRAP_SERVERS: kafka:19092
+      SPRING_KAFKA_STREAMS_PROPERTIES_APPLICATION_SERVER: backend-2:8080
+      JAVA_TOOL_OPTIONS: *quick-start
+
+  backend-3:
+    <<: *limited
+    profiles: [more]
+    environment:
+      SPRING_KAFKA_BOOTSTRAP_SERVERS: kafka:19092
+      SPRING_KAFKA_STREAMS_PROPERTIES_APPLICATION_SERVER: backend-3:8080
+      JAVA_TOOL_OPTIONS: *quick-start
+
+  # Runs only the simulated users and the page's listener. With no stream threads it processes no
+  # games, so what it costs to simulate does not slow down the backends that are measured.
+  simulator:
+    <<: *backend
+    environment:
+      SPRING_KAFKA_BOOTSTRAP_SERVERS: kafka:19092
+      SPRING_KAFKA_STREAMS_PROPERTIES_NUM_STREAM_THREADS: 0
+      SIMULATION_ENABLED: "true"
+
+  frontend:
+    build: frontend
+    ports:
+      - "127.0.0.1:4200:80"
+    volumes:
+      - ./frontend/nginx.scaling.conf:/etc/nginx/conf.d/default.conf:ro
+    depends_on:
+      backend-1:
+        condition: service_healthy
+      simulator:
+        condition: service_healthy
+
+volumes:
+  kafka-data:

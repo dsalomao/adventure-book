@@ -15,6 +15,7 @@ An interactive adventure book, built with Java, Spring Boot, Kafka and Angular.
 - A player can create an account, and then finds their games in any browser. A guest can play too.
 - "Add a book" on the home page adds a book from a JSON file, if the book can be played.
 - An optional page, off by default, simulates many players at once and shows what Kafka does.
+- Several backends can share the work, and can be added or stopped while people play.
 
 ## Run it
 
@@ -102,6 +103,7 @@ database. The backend creates these topics when it starts.
 | `account-commands`  | New accounts, with a password hash   | 1 hour   |
 | `account-replies`   | Whether each account was created     | 1 hour   |
 | `books`             | The JSON of each added book          | Forever  |
+| `logins`            | Who is logged in, by a hashed secret | 1 day    |
 
 The game topics are keyed by game id, so the messages of one game stay in order. Kafka Streams keeps
 three stores, and backs up each one in a topic of its own (`adventure-book-...-changelog`):
@@ -203,8 +205,10 @@ curl -i http://localhost:8080/api/games/3f0c8a52-6f0e-4a55-9a59-0f6d1f6c7a11
 | 503    | The games are still being loaded from Kafka. Try again                    |
 
 This does not go through Kafka. The backend reads its `games` store directly, which Kafka Streams
-calls an interactive query. It works because the one backend holds every game. With several, each
-would hold a part, and a request would have to be passed on to the right one.
+calls an interactive query. With several backends, each holds a part of the games. Kafka Streams knows
+which one has a game, and the backend that gets the request asks that one over HTTP
+(`/internal/stores`). The web server does not pass this address on to browsers, and with a single
+backend it does not exist.
 
 **What "Save Progress" does.** A choice is stored before it is answered, so there is never anything
 unsaved. For a guest, the button reads the game back from the server, and says that it is saved only
@@ -251,11 +255,12 @@ keyed by player id and builds the list from it. The list follows a moment after 
 **A name belongs to one player.** New accounts go through Kafka keyed by name, so two requests for the
 same name are handled one after the other, and the second is refused.
 
-**Logging in.** Passwords are hashed with BCrypt before they go to Kafka. The login is an HTTP session
-in a cookie that scripts cannot read (`HttpOnly`) and that other sites cannot use
-(`SameSite=Strict`). It is kept in memory, so restarting the backend logs players out, but loses no
-game. Not done, because this is a demo: HTTPS with a `Secure` cookie, a limit on login attempts, and
-changing or resetting a password.
+**Logging in.** Passwords are hashed with BCrypt before they go to Kafka. A login is a random secret in
+a cookie that scripts cannot read (`HttpOnly`) and that other sites cannot use (`SameSite=Strict`).
+The `logins` topic holds a hash of the secret and the player it stands for, and every backend keeps a
+copy of that topic. So a login works on every backend, survives a restart, and ends after a day or at
+the logout. Not done, because this is a demo: HTTPS with a `Secure` cookie, a limit on login attempts,
+and changing or resetting a password.
 
 ## Books
 
@@ -322,8 +327,8 @@ docker compose -f compose.yaml -f compose.simulation.yaml up --build --wait
 ```
 
 Then open http://localhost:4200/simulation, press "Simulate" and move the slider. The page shows some
-of the events as they arrive, and three charts: events per second, the time until an answer, and how
-many commands wait for one.
+of the events as they arrive, and four charts: events per second, the same for each backend, the time
+until an answer, and how many commands wait for one.
 
 - **It has data of its own.** Events are never deleted, so simulated games must not mix with real
   ones. This setup has its own containers and Kafka volume. The same command with `down -v` instead
@@ -344,8 +349,46 @@ many commands wait for one.
 When Kafka falls behind, the "events in Kafka" line drops below "asked for" and the time until an
 answer grows. At most 3,000 commands wait at the same time, and what comes on top is not sent.
 
-This first version runs with one backend. It shows how much one can take, not yet what adding more
-would do.
+### Add backends while it runs
+
+This setup shows what more backends do. It starts with one:
+
+```
+docker compose -f compose.scaling.yaml up --build --wait
+```
+
+Open http://localhost:4200/simulation, press "Simulate" and move the slider to the end. "Events in
+Kafka" stays below "asked for", because one backend cannot keep up. Then add two more:
+
+```
+docker compose -f compose.scaling.yaml --profile more up --wait
+```
+
+The page shows them as "getting ready" for about a minute, while they copy the games from Kafka. Then
+each backend takes one of the three partitions. `docker compose -f compose.scaling.yaml stop backend-3`
+takes one away again. The first command with `--profile more down -v` instead of `up --build --wait`
+deletes everything.
+
+Measured on a machine with 4 cores, asking for 5,000 events per second:
+
+|                             | One backend  | Three backends |
+| --------------------------- | ------------ | -------------- |
+| Events per second           | About 2,200  | About 3,800    |
+| Half of the answers came in | 1.1 to 1.8 s | 0.1 to 0.15 s  |
+
+Three backends do not give three times as much here, because Kafka, the simulated users and the
+browser need the same 4 cores. The numbers are different on every machine.
+
+- **Each backend gets half a processor core**, so that one reaches its limit before the machine does.
+  They also run with only Java's quick compiler. Otherwise a backend gets faster for minutes, which
+  would look like an effect of adding backends.
+- **Three is the most that can work**, because the game topics have three partitions. A fourth would
+  wait as a spare.
+- **Changing the number of backends is noticed.** When the new ones take over, answers stop for
+  about 5 seconds. When one stops or crashes, its part of the games gives errors for about 10 seconds,
+  until Kafka gives it to the others. No game and no login was lost in these tests, and the client can
+  send a command again without it counting twice.
+- **The simulated users run in a process of their own**, which processes no games.
 
 ## Assumptions
 

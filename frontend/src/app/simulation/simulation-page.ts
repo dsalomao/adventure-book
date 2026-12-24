@@ -12,6 +12,8 @@ export interface Update {
   eventsPerSecond: number;
   users: number;
   waiting: number;
+  /** The backends that process games. One without partitions is still getting ready. */
+  backends: { number: number; partitions: number; eventsPerSecond: number }[];
   interval: {
     events: number;
     gamesFinished: number;
@@ -42,6 +44,8 @@ const VOLUMES = [1, 2, 5, 10, 20, 50, 100, 200, 500, 1000, 2000, 3000, 4000, 500
 const AMBER = '#a8641a';
 const BLUE = '#2a78d6';
 const GREY = '#75655c';
+/** For the backends 1 to 4. With three partitions, at most three can work at the same time. */
+const BACKEND_COLORS = [AMBER, BLUE, '#0f8a6d', '#b5479b'];
 
 /** Lets many simulated users play at once, and shows what arrives in Kafka. */
 @Component({
@@ -99,6 +103,22 @@ export class SimulationPage {
   protected readonly waiting = computed<Series[]>(() => [
     { name: 'commands', color: AMBER, values: this.history().map((u) => u.waiting) },
   ]);
+  protected readonly backends = computed<Series[]>(() => {
+    const numbers = new Set(this.history().flatMap((u) => u.backends.map((b) => b.number)));
+    const now = this.latest()?.backends ?? [];
+    return [...numbers]
+      .sort((a, b) => a - b)
+      .map((number) => ({
+        name: `Backend ${number} (${describe(now.find((b) => b.number === number)?.partitions)})`,
+        color: BACKEND_COLORS[number - 1] ?? GREY,
+        values: this.history().map(
+          (u) => u.backends.find((b) => b.number === number)?.eventsPerSecond ?? null,
+        ),
+      }));
+  });
+  protected readonly working = computed(
+    () => (this.latest()?.backends ?? []).filter((backend) => backend.partitions > 0).length,
+  );
   /** One row for every five seconds, for those who cannot use the charts. */
   protected readonly rows = computed(() =>
     [...this.history()].reverse().filter((_, index) => index % 10 === 0),
@@ -178,5 +198,18 @@ export class SimulationPage {
       return { id, text, lane: id % LANES, delay: (index / texts.length) * INTERVAL_SECONDS };
     });
     this.bubbles.update((bubbles) => [...bubbles, ...added].slice(-MAX_BUBBLES));
+  }
+}
+
+function describe(partitions: number | undefined): string {
+  switch (partitions) {
+    case undefined:
+      return 'stopped';
+    case 0:
+      return 'getting ready';
+    case 1:
+      return '1 partition';
+    default:
+      return `${partitions} partitions`;
   }
 }

@@ -1,20 +1,20 @@
 package com.adventurebook.player;
 
-import jakarta.servlet.http.HttpServletRequest;
-import jakarta.servlet.http.HttpSession;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
+import org.springframework.http.ResponseCookie;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.web.bind.annotation.CookieValue;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
-import org.springframework.web.bind.annotation.SessionAttribute;
 
 import java.nio.charset.StandardCharsets;
 import java.util.Optional;
@@ -22,12 +22,14 @@ import java.util.UUID;
 import java.util.regex.Pattern;
 
 /**
- * Creates accounts and logs players in and out. The login lives in the HTTP session, whose cookie
+ * Creates accounts and logs players in and out. The login is a secret in a cookie that
  * scripts cannot read and other sites cannot use.
  */
 @RestController
 @RequestMapping("/api")
 class PlayerController {
+
+    static final String LOGIN_COOKIE = "login";
 
     private static final Logger LOG = LoggerFactory.getLogger(PlayerController.class);
 
@@ -37,11 +39,13 @@ class PlayerController {
     private static final int MAX_PASSWORD_BYTES = 72;
 
     private final Accounts accounts;
+    private final Logins logins;
     private final PasswordEncoder passwords;
     private final String hashOfNoPassword;
 
-    PlayerController(Accounts accounts, PasswordEncoder passwords) {
+    PlayerController(Accounts accounts, Logins logins, PasswordEncoder passwords) {
         this.accounts = accounts;
+        this.logins = logins;
         this.passwords = passwords;
         this.hashOfNoPassword = passwords.encode(UUID.randomUUID().toString());
     }
@@ -55,7 +59,7 @@ class PlayerController {
 
     /** Creates an account and logs the player in. */
     @PostMapping("/players")
-    ResponseEntity<?> create(@RequestBody Credentials credentials, HttpServletRequest request) {
+    ResponseEntity<?> create(@RequestBody Credentials credentials) {
         String name = credentials.name();
         String password = credentials.password();
         if (name == null || !NAME.matcher(name).matches()) {
@@ -68,18 +72,18 @@ class PlayerController {
         }
         var account = new Account(UUID.randomUUID(), name, passwords.encode(password));
         if (accounts.create(account)) {
-            return ResponseEntity.status(HttpStatus.CREATED).body(logIn(account, request));
+            return logIn(account, HttpStatus.CREATED);
         }
         // A retry after a lost answer finds the account that the first try created.
         Optional<Account> own = authenticate(name, password);
         if (own.isPresent()) {
-            return ResponseEntity.status(HttpStatus.CREATED).body(logIn(own.get(), request));
+            return logIn(own.get(), HttpStatus.CREATED);
         }
         return problem(HttpStatus.CONFLICT, "NAME_TAKEN", "This name is taken");
     }
 
     @PostMapping("/login")
-    ResponseEntity<?> logIn(@RequestBody Credentials credentials, HttpServletRequest request) {
+    ResponseEntity<?> logIn(@RequestBody Credentials credentials) {
         if (credentials.name() == null || credentials.password() == null) {
             return problem(HttpStatus.BAD_REQUEST, "INCOMPLETE", "name and password are required");
         }
@@ -87,22 +91,22 @@ class PlayerController {
         if (account.isEmpty()) {
             return problem(HttpStatus.UNAUTHORIZED, "WRONG_CREDENTIALS", "The name or the password is wrong");
         }
-        return ResponseEntity.ok(logIn(account.get(), request));
+        return logIn(account.get(), HttpStatus.OK);
     }
 
     @PostMapping("/logout")
-    ResponseEntity<Void> logOut(HttpServletRequest request) {
-        HttpSession session = request.getSession(false);
-        if (session != null) {
-            session.invalidate();
+    ResponseEntity<Void> logOut(@CookieValue(name = LOGIN_COOKIE, required = false) String secret) {
+        if (secret != null) {
+            logins.close(secret);
         }
-        return ResponseEntity.noContent().build();
+        return ResponseEntity.noContent()
+                .header(HttpHeaders.SET_COOKIE, cookie("").maxAge(0).build().toString())
+                .build();
     }
 
     /** Tells the client who is logged in. A guest gets an empty answer. */
     @GetMapping("/player")
-    ResponseEntity<PlayerView> player(
-            @SessionAttribute(name = Player.SESSION_ATTRIBUTE, required = false) Player player) {
+    ResponseEntity<PlayerView> player(Player player) {
         return player == null
                 ? ResponseEntity.noContent().build()
                 : ResponseEntity.ok(new PlayerView(player.name()));
@@ -122,12 +126,17 @@ class PlayerController {
         return account.filter(found -> matches);
     }
 
-    private static PlayerView logIn(Account account, HttpServletRequest request) {
-        request.getSession().setAttribute(
-                Player.SESSION_ATTRIBUTE, new Player(account.playerId(), account.name()));
-        // A session id that someone else planted before the login is worth nothing after it.
-        request.changeSessionId();
-        return new PlayerView(account.name());
+    /** Each login gets a new secret, so one that someone else planted before is worth nothing after it. */
+    private ResponseEntity<PlayerView> logIn(Account account, HttpStatus status) {
+        String secret = logins.open(new Player(account.playerId(), account.name()));
+        return ResponseEntity.status(status)
+                .header(HttpHeaders.SET_COOKIE, cookie(secret).build().toString())
+                .body(new PlayerView(account.name()));
+    }
+
+    /** Without a maximum age, the browser forgets it when it is closed. */
+    private static ResponseCookie.ResponseCookieBuilder cookie(String secret) {
+        return ResponseCookie.from(LOGIN_COOKIE, secret).path("/").httpOnly(true).sameSite("Strict");
     }
 
     private static int bytesOf(String password) {

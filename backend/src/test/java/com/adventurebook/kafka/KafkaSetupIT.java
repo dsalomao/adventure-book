@@ -44,9 +44,9 @@ class KafkaSetupIT {
     void createsTheTopics() {
         var topics = kafkaAdmin.describeTopics(Topics.GAME_COMMANDS, Topics.GAME_EVENTS,
                 Topics.GAME_REPLIES, Topics.GAME_COMMANDS_DLQ,
-                Topics.ACCOUNT_COMMANDS, Topics.ACCOUNT_REPLIES, Topics.BOOKS);
+                Topics.ACCOUNT_COMMANDS, Topics.ACCOUNT_REPLIES, Topics.LOGINS, Topics.BOOKS);
 
-        assertThat(topics).hasSize(7);
+        assertThat(topics).hasSize(8);
         assertThat(topics.get(Topics.GAME_EVENTS).partitions()).hasSize(3);
     }
 

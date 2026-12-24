@@ -43,7 +43,7 @@ class KafkaAccounts implements Accounts {
     @Override
     public Optional<Account> findByName(String name) {
         try {
-            return stores.find(AccountTopology.ACCOUNTS_STORE, Account.keyOf(name));
+            return stores.find(AccountTopology.ACCOUNTS_STORE, Account.keyOf(name), Account.class);
         } catch (InvalidStateStoreException e) {
             throw new AccountsUnavailableException("The accounts cannot be read now", e);
         }

@@ -122,13 +122,26 @@ class GameCommandsIT {
         String afterChoice = choose(gameId, choiceBody(0, 1)).body();
         String credentials = credentials("nadia-" + UUID.randomUUID().toString().substring(0, 8));
         String playersGameId = UUID.randomUUID().toString();
-        try (HttpClient browser = browser()) {
-            post(browser, "/api/players", credentials);
-            startGame(browser, playersGameId, "the-lamp-at-gull-rock");
+        try (HttpClient loggedIn = browser()) {
+            post(loggedIn, "/api/players", credentials);
+            startGame(loggedIn, playersGameId, "the-lamp-at-gull-rock");
             await().atMost(Duration.ofSeconds(5)).untilAsserted(() ->
-                    assertThat(get(browser, "/api/games").body()).contains(playersGameId));
-        }
+                    assertThat(get(loggedIn, "/api/games").body()).contains(playersGameId));
 
+            loseTheLocalStore(gameId, credentials);
+
+            // The login has survived as well.
+            assertThat(get(loggedIn, "/api/games").body()).contains(playersGameId);
+        }
+        assertThat(read(gameId).body()).isEqualTo(afterChoice);
+        try (HttpClient browser = browser()) {
+            assertThat(post(browser, "/api/login", credentials).statusCode()).isEqualTo(200);
+            assertThat(get(browser, "/api/games").body()).contains(playersGameId);
+        }
+        assertThat(choose(gameId, choiceBody(1, 1)).statusCode()).isEqualTo(200);
+    }
+
+    private void loseTheLocalStore(String gameId, String credentials) throws Exception {
         streams.stop();
         try {
             assertThat(read(gameId).statusCode()).isEqualTo(503);
@@ -138,13 +151,6 @@ class GameCommandsIT {
             streams.start();
         }
         waitUntilGamesAreReady();
-
-        assertThat(read(gameId).body()).isEqualTo(afterChoice);
-        try (HttpClient browser = browser()) {
-            assertThat(post(browser, "/api/login", credentials).statusCode()).isEqualTo(200);
-            assertThat(get(browser, "/api/games").body()).contains(playersGameId);
-        }
-        assertThat(choose(gameId, choiceBody(1, 1)).statusCode()).isEqualTo(200);
     }
 
     @Test

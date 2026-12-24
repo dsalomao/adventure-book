@@ -1,14 +1,16 @@
 package com.adventurebook.player;
 
+import jakarta.servlet.http.Cookie;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
-import org.springframework.mock.web.MockHttpSession;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.test.web.servlet.assertj.MockMvcTester;
 import org.springframework.test.web.servlet.assertj.MvcTestResult;
 
+import java.time.Duration;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
@@ -19,7 +21,9 @@ class PlayerControllerTest {
     private static final String PASSWORD = "gull rock at night";
 
     private final Map<String, Account> stored = new HashMap<>();
-    private final MockHttpSession session = new MockHttpSession();
+    private final TestLogins logins = new TestLogins();
+    /** What the browser holds, or null before the first login. */
+    private Cookie cookie;
 
     private final Accounts accounts = new Accounts() {
         @Override
@@ -35,18 +39,17 @@ class PlayerControllerTest {
 
     /** The lowest strength, because the tests do not need slow hashes. */
     private final MockMvcTester mvc =
-            MockMvcTester.of(new PlayerController(accounts, new BCryptPasswordEncoder(4)));
+            tester(new PlayerController(accounts, logins, new BCryptPasswordEncoder(4)));
 
     @Test
     void createsAnAccountAndLogsThePlayerIn() {
-        String idBefore = session.getId();
-
         assertThat(post("/api/players", "Ines", PASSWORD)).hasStatus(HttpStatus.CREATED)
                 .bodyJson().isStrictlyEqualTo("{ \"name\": \"Ines\" }");
 
         assertThat(loggedIn()).isEqualTo(new Player(stored.get("ines").playerId(), "Ines"));
-        assertThat(session.getId()).isNotEqualTo(idBefore);
-        assertThat(mvc.get().uri("/api/player").session(session)).hasStatusOk()
+        assertThat(cookie.isHttpOnly()).isTrue();
+        assertThat(cookie.getAttribute("SameSite")).isEqualTo("Strict");
+        assertThat(mvc.get().uri("/api/player").cookie(cookie)).hasStatusOk()
                 .bodyJson().isStrictlyEqualTo("{ \"name\": \"Ines\" }");
     }
 
@@ -60,7 +63,7 @@ class PlayerControllerTest {
     @Test
     void refusesANameThatIsTakenInAnyCase() {
         post("/api/players", "Ines", PASSWORD);
-        session.clearAttributes();
+        cookie = null;
 
         assertThat(post("/api/players", "INES", "another password")).hasStatus(HttpStatus.CONFLICT)
                 .bodyJson().extractingPath("$.reason").isEqualTo("NAME_TAKEN");
@@ -93,20 +96,24 @@ class PlayerControllerTest {
     void logsInAndOut() {
         post("/api/players", "Ines", PASSWORD);
         Player created = loggedIn();
-        session.clearAttributes();
+        cookie = null;
 
         assertThat(post("/api/login", "ines", PASSWORD)).hasStatusOk();
         assertThat(loggedIn()).isEqualTo(created);
 
-        assertThat(mvc.post().uri("/api/logout").session(session)).hasStatus(HttpStatus.NO_CONTENT);
-        assertThat(session.isInvalid()).isTrue();
+        assertThat(mvc.post().uri("/api/logout").cookie(cookie)).hasStatus(HttpStatus.NO_CONTENT)
+                .cookies().hasMaxAge("login", Duration.ZERO);
+        // The browser drops the cookie, and a copy of it is worth nothing either.
+        assertThat(loggedIn()).isNull();
+        assertThat(mvc.get().uri("/api/player").cookie(cookie)).hasStatus(HttpStatus.NO_CONTENT);
+        assertThat(mvc.post().uri("/api/logout")).hasStatus(HttpStatus.NO_CONTENT);
         assertThat(mvc.get().uri("/api/player")).hasStatus(HttpStatus.NO_CONTENT);
     }
 
     @Test
     void givesTheSameAnswerForAWrongNameAndAWrongPassword() throws Exception {
         post("/api/players", "Ines", PASSWORD);
-        session.clearAttributes();
+        cookie = null;
 
         MvcTestResult wrongPassword = post("/api/login", "Ines", "another password");
         MvcTestResult wrongName = post("/api/login", "Tomas", PASSWORD);
@@ -132,7 +139,7 @@ class PlayerControllerTest {
                 throw new AccountsUnavailableException("Away", null);
             }
         };
-        var mvc = MockMvcTester.of(new PlayerController(away, new BCryptPasswordEncoder(4)));
+        var mvc = tester(new PlayerController(away, logins, new BCryptPasswordEncoder(4)));
 
         for (String path : new String[]{"/api/login", "/api/players"}) {
             assertThat(mvc.post().uri(path).contentType(MediaType.APPLICATION_JSON).content(body("Ines", PASSWORD)))
@@ -141,12 +148,21 @@ class PlayerControllerTest {
     }
 
     private Player loggedIn() {
-        return (Player) session.getAttribute(Player.SESSION_ATTRIBUTE);
+        return cookie == null ? null : logins.find(cookie.getValue()).orElse(null);
     }
 
     private MvcTestResult post(String path, String name, String password) {
-        return mvc.post().uri(path).session(session)
+        MvcTestResult result = mvc.post().uri(path)
                 .contentType(MediaType.APPLICATION_JSON).content(body(name, password)).exchange();
+        Cookie answered = result.getResponse().getCookie(PlayerController.LOGIN_COOKIE);
+        if (answered != null) {
+            cookie = answered;
+        }
+        return result;
+    }
+
+    private MockMvcTester tester(PlayerController controller) {
+        return MockMvcTester.of(List.of(controller), builder -> logins.addTo(builder).build());
     }
 
     private static String body(String name, String password) {

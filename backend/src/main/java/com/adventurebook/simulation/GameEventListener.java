@@ -7,6 +7,7 @@ import com.adventurebook.game.GameEvent.GameStarted;
 import com.adventurebook.game.GameEvent.OptionChosen;
 import com.adventurebook.kafka.Topics;
 import com.adventurebook.simulation.Measurements.Happening;
+import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.springframework.kafka.annotation.KafkaListener;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.json.JsonMapper;
@@ -33,13 +34,13 @@ class GameEventListener {
     @KafkaListener(topics = Topics.GAME_EVENTS, batch = "true",
             groupId = "simulation-#{T(java.util.UUID).randomUUID()}",
             properties = {"auto.offset.reset=latest", "isolation.level=read_committed"})
-    void on(List<String> events) {
-        for (String event : events) {
-            on(json.readValue(event, GameEvent.class));
+    void on(List<ConsumerRecord<String, String>> events) {
+        for (ConsumerRecord<String, String> event : events) {
+            on(json.readValue(event.value(), GameEvent.class), event.partition());
         }
     }
 
-    private void on(GameEvent event) {
+    private void on(GameEvent event, int partition) {
         String what = switch (event.change()) {
             case GameStarted started -> "started a game";
             case GameSaved saved -> "saved a game";
@@ -51,6 +52,6 @@ class GameEventListener {
         };
         boolean finished = event.change() instanceof OptionChosen chosen
                 && chosen.move().status() != GameStatus.IN_PROGRESS;
-        measurements.happened(new Happening(SimulatedUser.nameOf(event.playerId()), what), finished);
+        measurements.happened(new Happening(SimulatedUser.nameOf(event.playerId()), what), finished, partition);
     }
 }

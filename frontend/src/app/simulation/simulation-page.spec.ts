@@ -35,6 +35,7 @@ function update(askedPerSecond: number, events = 0, shown = events): Update {
     eventsPerSecond: events * 2,
     users: 7,
     waiting: 3,
+    backends: [{ number: 1, partitions: 3, eventsPerSecond: events * 2 }],
     interval: {
       events,
       gamesFinished: events > 0 ? 1 : 0,
@@ -173,6 +174,27 @@ describe('Simulation', () => {
       page.querySelector('.bubble')!.dispatchEvent(new Event('animationend'));
       await fixture.whenStable();
       expect(page.querySelectorAll('.bubble')).toHaveLength(2);
+    });
+
+    it('shows what each backend does, also while one gets ready and after one stopped', async () => {
+      const chart = () => page.querySelectorAll('app-line-chart')[1].textContent;
+      await receive({
+        ...update(1000, 400),
+        backends: [
+          { number: 1, partitions: 3, eventsPerSecond: 800 },
+          { number: 2, partitions: 0, eventsPerSecond: 0 },
+        ],
+      });
+      expect(page.querySelector('dl')!.textContent).toMatch(/Backends at work\s*1/);
+      expect(chart()).toContain('Backend 1 (3 partitions)');
+      expect(chart()).toContain('Backend 2 (getting ready)');
+
+      await receive({
+        ...update(1000, 400),
+        backends: [{ number: 2, partitions: 3, eventsPerSecond: 700 }],
+      });
+      expect(chart()).toContain('Backend 1 (stopped)');
+      expect(chart()).toContain('700');
     });
 
     it('takes over the volume of a simulation that is already running', async () => {

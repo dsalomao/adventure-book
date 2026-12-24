@@ -30,15 +30,17 @@ class SimulationController {
 
     private final Producers producers;
     private final Measurements measurements;
+    private final WorkingBackends backends;
     private final List<SseEmitter> pages = new CopyOnWriteArrayList<>();
     private final ScheduledExecutorService clock = Executors.newSingleThreadScheduledExecutor();
     private long lastUpdate = System.nanoTime();
-    private Interval lastInterval;
+    private Interval lastInterval = Interval.EMPTY;
     private long lastDuration;
 
-    SimulationController(Producers producers, Measurements measurements) {
+    SimulationController(Producers producers, Measurements measurements, WorkingBackends backends) {
         this.producers = producers;
         this.measurements = measurements;
+        this.backends = backends;
         clock.scheduleAtFixedRate(this::update, INTERVAL_MS, INTERVAL_MS, TimeUnit.MILLISECONDS);
     }
 
@@ -47,7 +49,12 @@ class SimulationController {
     }
 
     /** @param eventsPerSecond how many events really arrived, which is less than asked when Kafka is behind */
-    record Update(int askedPerSecond, int eventsPerSecond, int users, int waiting, Interval interval) {
+    record Update(int askedPerSecond, int eventsPerSecond, int users, int waiting,
+            List<BackendShare> backends, Interval interval) {
+    }
+
+    /** @param partitions how many partitions of the games it processes, and 0 while it gets ready */
+    record BackendShare(int number, int partitions, int eventsPerSecond) {
     }
 
     @PutMapping("/volume")
@@ -74,15 +81,21 @@ class SimulationController {
     private void update() {
         long now = System.nanoTime();
         Interval interval = measurements.next();
-        long duration = now - lastUpdate;
         // Events arrive in groups, one for each commit. Over two intervals, the rate jumps less.
-        int events = interval.events() + (lastInterval == null ? 0 : lastInterval.events());
-        int eventsPerSecond = (int) Math.round(events * 1e9 / (duration + lastDuration));
+        double seconds = (now - lastUpdate + lastDuration) / 1e9;
+        // The events of a game are in the partition with the same number as its commands.
+        List<BackendShare> shares = backends.now().stream()
+                .map(backend -> new BackendShare(backend.number(), backend.partitions().size(),
+                        (int) Math.round(backend.partitions().stream()
+                                .mapToInt(partition -> interval.from(partition) + lastInterval.from(partition))
+                                .sum() / seconds)))
+                .toList();
+        var update = new Update(producers.rate(),
+                (int) Math.round((interval.events() + lastInterval.events()) / seconds),
+                producers.users(), producers.waiting(), shares, interval);
+        lastDuration = now - lastUpdate;
         lastUpdate = now;
         lastInterval = interval;
-        lastDuration = duration;
-        var update = new Update(
-                producers.rate(), eventsPerSecond, producers.users(), producers.waiting(), interval);
         for (SseEmitter page : pages) {
             try {
                 page.send(update);

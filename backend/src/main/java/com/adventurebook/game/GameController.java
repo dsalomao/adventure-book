@@ -15,6 +15,7 @@ import com.adventurebook.game.GameReply.Rejected;
 import com.adventurebook.library.BookCatalog;
 import com.adventurebook.library.BooksUnavailableException;
 import com.adventurebook.library.LibraryBook;
+import com.adventurebook.player.AccountsUnavailableException;
 import com.adventurebook.player.Player;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -28,7 +29,6 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
-import org.springframework.web.bind.annotation.SessionAttribute;
 
 import java.util.List;
 import java.util.Optional;
@@ -56,7 +56,7 @@ class GameController {
     @PostMapping
     ResponseEntity<?> start(
             @RequestBody StartGameRequest request,
-            @SessionAttribute(name = Player.SESSION_ATTRIBUTE, required = false) Player player) {
+            Player player) {
         if (request.commandId() == null || request.bookId() == null) {
             return problem(HttpStatus.BAD_REQUEST, "commandId and bookId are required");
         }
@@ -70,7 +70,7 @@ class GameController {
     @GetMapping("/{gameId}")
     ResponseEntity<?> game(
             @PathVariable UUID gameId,
-            @SessionAttribute(name = Player.SESSION_ATTRIBUTE, required = false) Player player) {
+            Player player) {
         Optional<StoredGame> stored = games.findById(gameId.toString());
         if (stored.isEmpty()) {
             return refusal(new Rejected(Reason.UNKNOWN_GAME));
@@ -97,7 +97,7 @@ class GameController {
     ResponseEntity<?> choose(
             @PathVariable UUID gameId,
             @RequestBody ChooseOptionRequest request,
-            @SessionAttribute(name = Player.SESSION_ATTRIBUTE, required = false) Player player) {
+            Player player) {
         if (request.commandId() == null || request.moveNumber() == null || request.optionIndex() == null) {
             return problem(HttpStatus.BAD_REQUEST, "commandId, moveNumber and optionIndex are required");
         }
@@ -111,7 +111,7 @@ class GameController {
 
     /** The ids of the games that the player can continue, by book id. */
     @GetMapping
-    ResponseEntity<?> saved(@SessionAttribute(name = Player.SESSION_ATTRIBUTE, required = false) Player player) {
+    ResponseEntity<?> saved(Player player) {
         if (player == null) {
             return loginRequired();
         }
@@ -125,7 +125,7 @@ class GameController {
     ResponseEntity<?> save(
             @PathVariable UUID gameId,
             @RequestBody SaveGameRequest request,
-            @SessionAttribute(name = Player.SESSION_ATTRIBUTE, required = false) Player player) {
+            Player player) {
         if (player == null) {
             return loginRequired();
         }
@@ -143,6 +143,12 @@ class GameController {
         LOG.warn(e.getMessage(), e.getCause());
         return problem(HttpStatus.SERVICE_UNAVAILABLE,
                 "The game did not answer in time. Try again with the same commandId.");
+    }
+
+    @ExceptionHandler
+    ResponseEntity<ProblemDetail> unavailable(AccountsUnavailableException e) {
+        LOG.warn(e.getMessage(), e.getCause());
+        return problem(HttpStatus.SERVICE_UNAVAILABLE, "It is not known now who is logged in. Try again.");
     }
 
     @ExceptionHandler
