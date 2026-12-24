@@ -4,6 +4,7 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { Game } from '../game/game';
 import { SavedGames } from '../game/saved-games';
+import { Account } from '../player/account';
 import { Book } from './book';
 import { Library } from './library';
 
@@ -37,6 +38,7 @@ const BROKEN: Book = {
 
 const GAME: Game = {
   id: 'game-1',
+  guest: true,
   bookId: 'lamp',
   bookTitle: 'The Lamp',
   health: 10,
@@ -128,6 +130,54 @@ describe('Library', () => {
       ['Continue Quest', '/games/game-1'],
       ['Start over', '/books/lamp/play'],
     ]);
+  });
+
+  async function openAsPlayer(): Promise<void> {
+    await load();
+    TestBed.inject(SavedGames).keep({ ...GAME, id: 'guests-game' });
+    fixture.destroy();
+    TestBed.inject(Account).logIn({ name: 'ines', password: 'secret' }).subscribe();
+    http.expectOne('/api/login').flush({ name: 'ines' });
+    open();
+    http.expectOne('/api/books').flush([LAMP]);
+    TestBed.tick();
+  }
+
+  function continueLink(): string | null | undefined {
+    return page.querySelector('article a.begin')?.getAttribute('href');
+  }
+
+  it('continues the games of the account, and those of the browser after the logout', async () => {
+    await openAsPlayer();
+    // Not shown yet, because a saved game would look lost until the answer arrives.
+    expect(page.querySelector('article')).toBeNull();
+    http.expectOne('/api/games').flush({ lamp: 'players-game' });
+    await fixture.whenStable();
+
+    expect(page.querySelector('header')!.textContent).toContain('Playing as ines');
+    expect(continueLink()).toBe('/games/players-game');
+
+    await click('Log out');
+    http.expectOne('/api/logout').flush(null);
+    await fixture.whenStable();
+
+    expect(page.querySelector('header')!.textContent).toContain('Playing as a guest');
+    expect(continueLink()).toBe('/games/guests-game');
+  });
+
+  it('says when the games of the account cannot be loaded', async () => {
+    await openAsPlayer();
+    http.expectOne('/api/games').flush(null, { status: 503, statusText: 'Unavailable' });
+    await fixture.whenStable();
+
+    expect(page.querySelector('[role=alert]')!.textContent).toContain('Your saved games');
+    expect(titles()).toEqual(['The Lamp']);
+
+    button('Try again').click();
+    TestBed.tick();
+    http.expectOne('/api/games').flush({ lamp: 'players-game' });
+    await fixture.whenStable();
+    expect(continueLink()).toBe('/games/players-game');
   });
 
   it('says why a book cannot be played and leaves out what is unknown', async () => {

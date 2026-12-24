@@ -9,6 +9,8 @@ export interface Consequence {
 /** A game as the server shows it. It says what the player can see, and never what a choice will do. */
 export interface Game {
   id: string;
+  /** Whether the game belongs to no account, so that only this browser remembers it. */
+  guest: boolean;
   bookId: string;
   bookTitle: string;
   health: number;

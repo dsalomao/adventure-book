@@ -1,0 +1,52 @@
+<main>
+  <a class="back" routerLink="/"><app-icon name="back" /> Back to Library</a>
+
+  <h1>{{ title() }}</h1>
+  <p>
+    With an account you can continue your games in any browser. The games you started in this one
+    move to your account.
+  </p>
+
+  <form (submit)="submit($event, name.value, password.value)">
+    <label for="name">Name</label>
+    @if (creating()) {
+      <p class="hint" id="name-hint">3 to 20 letters, digits, dashes or underscores</p>
+    }
+    <input
+      #name
+      id="name"
+      name="username"
+      autocomplete="username"
+      autocapitalize="none"
+      spellcheck="false"
+      required
+      [attr.aria-describedby]="creating() ? 'name-hint' : null"
+    />
+
+    <label for="password">Password</label>
+    @if (creating()) {
+      <p class="hint" id="password-hint">At least 8 characters</p>
+    }
+    <input
+      #password
+      id="password"
+      name="password"
+      type="password"
+      required
+      [attr.autocomplete]="creating() ? 'new-password' : 'current-password'"
+      [attr.aria-describedby]="creating() ? 'password-hint' : null"
+    />
+
+    @if (problem()) {
+      <p class="problem" role="alert">{{ problem() }}.</p>
+    }
+    <button type="submit" [disabled]="waiting()">{{ title() }}</button>
+  </form>
+
+  <p>
+    {{ creating() ? 'Do you have an account?' : 'New here?' }}
+    <button type="button" class="switch" (click)="switchMode()">
+      {{ creating() ? 'Log in' : 'Create an account' }}
+    </button>
+  </p>
+</main>

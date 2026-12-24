@@ -1,6 +1,8 @@
 package com.adventurebook.kafka;
 
 import com.adventurebook.game.GameCommandHandler;
+import com.adventurebook.game.PlayerGames;
+import com.adventurebook.game.StoredGame;
 import com.adventurebook.game.TestBooks;
 import org.apache.kafka.common.header.internals.RecordHeaders;
 import org.apache.kafka.common.serialization.StringDeserializer;
@@ -16,7 +18,9 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
+import java.util.Map;
 import java.util.Properties;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -63,11 +67,11 @@ class GameTopologyTest {
         var event = events.readKeyValue();
         assertThat(event.key).isEqualTo(ID);
         assertThat(event.value)
-                .contains("\"commandId\":\"" + ID + "\"", "\"schemaVersion\":1")
+                .contains("\"commandId\":\"" + ID + "\"", "\"schemaVersion\":2", "\"playerId\":null")
                 .contains("\"change\":{\"type\":\"GameStarted\",\"game\":" + GAME + "}");
         var reply = replies.readKeyValue();
         assertThat(reply.key).isEqualTo(ID);
-        assertThat(reply.value).isEqualTo("{\"type\":\"Accepted\",\"game\":" + GAME + ",\"move\":null}");
+        assertThat(reply.value).isEqualTo("{\"type\":\"Accepted\",\"game\":" + GAME + ",\"move\":null,\"playerId\":null}");
         assertThat(events.isEmpty()).isTrue();
         assertThat(replies.isEmpty()).isTrue();
     }
@@ -112,6 +116,54 @@ class GameTopologyTest {
                 .isEqualTo("{\"type\":\"Rejected\",\"reason\":\"UNKNOWN_BOOK\",\"problems\":[]}");
         assertThat(events.isEmpty()).isTrue();
         assertThat(driver.getKeyValueStore(GameTopology.GAMES_STORE).get(ID)).isNull();
+    }
+
+    @Test
+    void theEventsAndTheListOfGamesKnowThePlayer() {
+        String player = "0b9d5b0e-3f0e-4b57-8a53-5f3f1f0a9c11";
+        commands.pipeInput(ID, START.replace("}", ",\"playerId\":\"" + player + "\"}"));
+
+        assertThat(events.readValue()).contains("\"playerId\":\"" + player + "\"");
+        assertThat(playerGames(player)).isEqualTo(new PlayerGames(Map.of("good", ID)));
+
+        commands.pipeInput(ID, """
+                {"type":"ChooseOption","commandId":"8f8f3f3c-31b0-4f0e-9d0c-5b0c8d2f9a77","gameId":"%s",\
+                "playerId":"%s","optionIndex":0,"moveNumber":0}""".formatted(ID, player));
+
+        assertThat(playerGames(player)).as("the game is over").isEqualTo(PlayerGames.NONE);
+    }
+
+    @Test
+    void savingAGuestsGameIsAnEventAndPutsItInTheListOfThePlayer() {
+        String player = "0b9d5b0e-3f0e-4b57-8a53-5f3f1f0a9c11";
+        commands.pipeInput(ID, START);
+        assertThat(playerGames(player)).isNull();
+
+        commands.pipeInput(ID, """
+                {"type":"SaveGame","commandId":"8f8f3f3c-31b0-4f0e-9d0c-5b0c8d2f9a77","gameId":"%s",\
+                "playerId":"%s"}""".formatted(ID, player));
+
+        assertThat(events.readValuesToList()).hasSize(2).last().asString()
+                .contains("\"change\":{\"type\":\"GameSaved\",\"moveNumber\":0}");
+        assertThat(playerGames(player)).isEqualTo(new PlayerGames(Map.of("good", ID)));
+    }
+
+    /** Written before there were players, and still in the backup of the store. */
+    @Test
+    void aGameStoredWithoutAPlayerIsAGuestsGame() {
+        String old = """
+                {"game":%1$s,"lastCommandId":"%2$s","lastReply":{"type":"Accepted","game":%1$s,"move":null}}"""
+                .formatted(GAME, ID);
+
+        StoredGame game = JsonSerdes.of(StoredGame.class).deserializer()
+                .deserialize("games", old.getBytes(StandardCharsets.UTF_8));
+
+        assertThat(game.playerId()).isNull();
+        assertThat(game.game().health()).isEqualTo(10);
+    }
+
+    private Object playerGames(String playerId) {
+        return driver.getKeyValueStore(GameTopology.PLAYER_GAMES_STORE).get(playerId);
     }
 
     @Test

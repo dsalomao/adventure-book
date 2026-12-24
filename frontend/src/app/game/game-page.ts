@@ -1,5 +1,5 @@
 import { Location } from '@angular/common';
-import { HttpClient, HttpErrorResponse } from '@angular/common/http';
+import { HttpClient, HttpErrorResponse, HttpStatusCode } from '@angular/common/http';
 import {
   afterRenderEffect,
   Component,
@@ -13,8 +13,9 @@ import {
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { RouterLink } from '@angular/router';
-import { Observable } from 'rxjs';
+import { catchError, Observable, throwError } from 'rxjs';
 import { Icon } from '../icon';
+import { Account } from '../player/account';
 import { Game } from './game';
 import { SavedGames } from './saved-games';
 
@@ -44,12 +45,16 @@ export class GamePage implements OnInit {
   /** Why the server refused a request. */
   protected readonly refusal = signal<string | null>(null);
 
+  /** Whether the game is another player's, or this player's login has ended. */
+  protected readonly needsLogin = signal(false);
+
   /** Whether the server confirmed that it has the game as the page shows it. Null when not asked. */
   protected readonly saved = signal<boolean | null>(null);
 
   private readonly http = inject(HttpClient);
   private readonly location = inject(Location);
   private readonly savedGames = inject(SavedGames);
+  private readonly account = inject(Account);
   private readonly destroyRef = inject(DestroyRef);
   private readonly story = viewChild<ElementRef<HTMLElement>>('story');
 
@@ -88,19 +93,19 @@ export class GamePage implements OnInit {
   }
 
   /**
-   * The server stores every choice before it answers, so there is nothing left to send. This reads
-   * the game back, so that the player is told it is saved only when it is.
+   * The server stores every choice before it answers. So for a guest this only reads the game back,
+   * to say that it is saved only when it is. For a player it also makes this the game to continue.
    */
   protected save(game: Game): void {
     if (this.waiting()) {
       return;
     }
     this.request(
-      this.read(game.id),
+      this.account.player() ? this.saveToAccount(game.id) : this.read(game.id),
       'Saving…',
       (stored) => {
-        // It can be ahead when the game is also open in another tab.
-        if (stored.moveNumber > game.moveNumber) {
+        // It can be ahead when the game is also open in another tab, or have become the player's.
+        if (stored.moveNumber > game.moveNumber || stored.guest !== game.guest) {
           this.show(stored);
         }
         this.savedGames.keep(stored);
@@ -131,6 +136,16 @@ export class GamePage implements OnInit {
     });
   }
 
+  private saveToAccount(gameId: string): Observable<Game> {
+    const url = `/api/games/${gameId}/save`;
+    return this.http.post<Game>(url, { commandId: crypto.randomUUID() }).pipe(
+      // The login has ended, so this is a guest now.
+      catchError((error: HttpErrorResponse) =>
+        error.status === HttpStatusCode.Unauthorized ? this.read(gameId) : throwError(() => error),
+      ),
+    );
+  }
+
   private read(gameId: string): Observable<Game> {
     return this.http.get<Game>(`/api/games/${encodeURIComponent(gameId)}`);
   }
@@ -153,6 +168,7 @@ export class GamePage implements OnInit {
     this.waiting.set(waitingFor);
     this.retry.set(null);
     this.refusal.set(null);
+    this.needsLogin.set(false);
     this.saved.set(null);
     request.pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: (game) => {
@@ -174,6 +190,11 @@ export class GamePage implements OnInit {
     const gameId = this.game()?.id ?? this.gameId();
     if (error.error?.reason === 'UNKNOWN_GAME' && gameId) {
       this.savedGames.forget(gameId);
+    }
+    if (error.error?.reason === 'NOT_YOUR_GAME') {
+      this.needsLogin.set(true);
+      // The login can have ended since the page asked who is playing.
+      this.account.load().pipe(takeUntilDestroyed(this.destroyRef)).subscribe();
     }
     this.refusal.set(error.error?.detail ?? 'The game server refused this');
   }

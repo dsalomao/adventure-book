@@ -12,6 +12,7 @@ An interactive adventure book, built with Java, Spring Boot, Kafka and Angular.
 - The game screen shows the player's health, what each choice did to it, and why a player died.
 - Every choice is saved. A player can close the page and continue later from the library, and
   reloading the page keeps the game.
+- A player can create an account, and then finds their games in any browser. A guest can play too.
 - "Add a book" on the home page adds a book from a JSON file, if the book can be played.
 
 ## Run it
@@ -25,7 +26,7 @@ docker compose up --build --wait
 Then open http://localhost:4200. The first build downloads its dependencies, so it takes longest.
 
 `docker compose down` stops everything and keeps the data. `docker compose down -v` also deletes
-the data, which includes the saved games and the added books.
+the data, which includes the accounts, the saved games and the added books.
 
 ## Work on it
 
@@ -51,32 +52,40 @@ http://localhost:8080. Stop the Compose `backend` and `frontend` first, as they 
 
 ## Test it
 
-| Command                                    | What it runs                                          |
-| ------------------------------------------ | ----------------------------------------------------- |
-| `cd backend && ./mvnw test`                | Everything that needs no broker, and so no Docker.    |
-| `cd backend && ./mvnw verify`              | The same, plus the application against a real Kafka.  |
-| `cd frontend && npm test -- --watch=false` | The client.                                           |
+| Command                                    | What it runs                                         |
+| ------------------------------------------ | ---------------------------------------------------- |
+| `cd backend && ./mvnw test`                | Everything that needs no broker, and so no Docker.   |
+| `cd backend && ./mvnw verify`              | The same, plus the application against a real Kafka. |
+| `cd frontend && npm test -- --watch=false` | The client.                                          |
 
 GitHub Actions runs all of these on every pull request, then starts the whole setup with Docker
-Compose, checks its health, asks it for the books, starts a game, makes one choice and adds the
-example book. Last, it removes the containers, starts again and checks that the game and the added
-book are still there.
+Compose, checks its health, asks it for the books, starts a game, makes one choice, creates an account
+with a game of its own and adds the example book. Last, it removes the containers, starts again and
+checks that the games, the account and the added book are still there.
 
 ## How it fits together
 
 The browser talks only to the backend, and Kafka is the only storage: there is no
 database. The backend creates these topics when it starts.
 
-| Topic               | Holds                                | Kept for               |
-| ------------------- | ------------------------------------ | ---------------------- |
-| `game-commands`     | What players asked for               | 7 days                 |
-| `game-events`       | What happened in each game           | Forever                |
-| `game-replies`      | The answer to each command           | 1 hour                 |
-| `game-commands-dlq` | Commands that could not be processed | 30 days                |
-| `books`             | The JSON of each added book          | Forever                |
+| Topic               | Holds                                | Kept for |
+| ------------------- | ------------------------------------ | -------- |
+| `game-commands`     | What players asked for               | 7 days   |
+| `game-events`       | What happened in each game           | Forever  |
+| `game-replies`      | The answer to each command           | 1 hour   |
+| `game-commands-dlq` | Commands that could not be processed | 30 days  |
+| `account-commands`  | New accounts, with a password hash   | 1 hour   |
+| `account-replies`   | Whether each account was created     | 1 hour   |
+| `books`             | The JSON of each added book          | Forever  |
 
-The game topics are keyed by game id, so the messages of one game stay in order. Kafka Streams also
-creates `adventure-book-games-changelog`, its backup of the current state of each game.
+The game topics are keyed by game id, so the messages of one game stay in order. Kafka Streams keeps
+three stores, and backs up each one in a topic of its own (`adventure-book-...-changelog`):
+
+| Store          | Holds                                          | Key                |
+| -------------- | ---------------------------------------------- | ------------------ |
+| `games`        | The current state of each game, and its player | Game id            |
+| `player-games` | The game to continue in each book              | Player id          |
+| `accounts`     | Name, player id and password hash              | Name in lower case |
 
 The game rules use nothing but the JDK, and a test fails if they start to depend on Spring or Kafka.
 
@@ -108,13 +117,14 @@ curl -i http://localhost:8080/api/games -H 'Content-Type: application/json' \
   -d '{"commandId": "3f0c8a52-6f0e-4a55-9a59-0f6d1f6c7a11", "bookId": "the-lamp-at-gull-rock"}'
 ```
 
-| Answer | When                                                                        |
-| ------ | --------------------------------------------------------------------------- |
-| 201    | The game started. Has its health, move number, and the first section        |
-| 400    | The command id or book id is missing, or the command id is not a UUID       |
-| 404    | There is no such book                                                       |
-| 409    | The book cannot be played, or this game has started and moved on            |
-| 503    | No reply in 3 seconds. Try again with the same command id                   |
+| Answer | When                                                                  |
+| ------ | --------------------------------------------------------------------- |
+| 201    | The game started. Has its health, move number, and the first section  |
+| 400    | The command id or book id is missing, or the command id is not a UUID |
+| 404    | There is no such book                                                 |
+| 403    | This game has started, and belongs to a player who is not logged in   |
+| 409    | The book cannot be played, or this game has started and moved on      |
+| 503    | No reply in 3 seconds. Try again with the same command id             |
 
 The game gets the id of the command that starts it. That way a retry finds the same game.
 Run the example again to see it, and use another UUID to start another game.
@@ -129,13 +139,14 @@ curl -i http://localhost:8080/api/games/3f0c8a52-6f0e-4a55-9a59-0f6d1f6c7a11/cho
 
 `optionIndex` counts from 0. `moveNumber` is the one in the last answer.
 
-| Answer | When                                                                            |
-| ------ | ------------------------------------------------------------------------------- |
-| 200    | The choice was made. Has the health, what the choice did, and the next section  |
-| 400    | A field is missing, an id is not a UUID, or the section has no such option      |
-| 404    | There is no such game                                                           |
-| 409    | The choice is for another move, the game is over, or its book is not playable   |
-| 503    | No reply in 3 seconds. Try again with the same command id                       |
+| Answer | When                                                                           |
+| ------ | ------------------------------------------------------------------------------ |
+| 200    | The choice was made. Has the health, what the choice did, and the next section |
+| 400    | A field is missing, an id is not a UUID, or the section has no such option     |
+| 403    | The game belongs to a player who is not logged in                              |
+| 404    | There is no such game                                                          |
+| 409    | The choice is for another move, the game is over, or its book is not playable  |
+| 503    | No reply in 3 seconds. Try again with the same command id                      |
 
 `consequence` in the answer has the text from the book and `healthChange`, the health really lost or
 gained: a player with 4 health who takes 6 damage loses 4. It is `null` when the choice did nothing to
@@ -157,28 +168,69 @@ still be processed, so another choice could be for a move that is already over.
 curl -i http://localhost:8080/api/games/3f0c8a52-6f0e-4a55-9a59-0f6d1f6c7a11
 ```
 
-| Answer | When                                                                         |
-| ------ | ---------------------------------------------------------------------------- |
-| 200    | The game as it was after the last choice, in the same form as that answer    |
-| 400    | The game id is not a UUID                                                    |
-| 404    | There is no such game, or its book is gone                                   |
-| 409    | Its book can no longer be played                                             |
-| 503    | The games are still being loaded from Kafka. Try again                       |
+| Answer | When                                                                      |
+| ------ | ------------------------------------------------------------------------- |
+| 200    | The game as it was after the last choice, in the same form as that answer |
+| 400    | The game id is not a UUID                                                 |
+| 403    | The game belongs to a player who is not logged in                         |
+| 404    | There is no such game, or its book is gone                                |
+| 409    | Its book can no longer be played                                          |
+| 503    | The games are still being loaded from Kafka. Try again                    |
 
 This does not go through Kafka. The backend reads its `games` store directly, which Kafka Streams
 calls an interactive query. It works because the one backend holds every game. With several, each
 would hold a part, and a request would have to be passed on to the right one.
 
 **What "Save Progress" does.** A choice is stored before it is answered, so there is never anything
-unsaved. The button reads the game back from the server, and says that it is saved only when the
-server has the move on the screen. "Back to Library" pauses the game: nothing happens in it until
-the player returns.
+unsaved. For a guest, the button reads the game back from the server, and says that it is saved only
+when the server has the move on the screen. For a player who is logged in, it sends a `SaveGame`
+command, which also makes this the game to continue in its book. "Back to Library" pauses the game:
+nothing happens in it until the player returns.
 
-**How the library finds the game.** There are no accounts, so the server cannot tell whose game is
-whose. The browser remembers the id of the latest game in each book, and nothing else about it. The
-library then offers "Continue Quest" and "Start over". A new game replaces the earlier one at its
-first choice, or when the player saves it, so "Start over" by mistake costs nothing. In another
-browser, the address of the game (`/games/...`) opens it. Anyone who has that address can play it.
+**How the library finds the game.** It offers "Continue Quest" and "Start over" for the latest game in
+each book. A new game replaces the earlier one at its first choice, or when the player saves it, so
+"Start over" by mistake costs nothing. Who remembers the games depends on who plays:
+
+|                          | Guest                         | Player with an account       |
+| ------------------------ | ----------------------------- | ---------------------------- |
+| The game itself          | Kafka                         | Kafka                        |
+| Which game to continue   | This browser (`localStorage`) | Kafka (`player-games` store) |
+| Who can open and play it | Anyone who has its address    | Only this player             |
+| `playerId` in its events | `null`                        | The id of the player         |
+
+### Players and their games
+
+| Call                        | What it does                                                         |
+| --------------------------- | -------------------------------------------------------------------- |
+| `POST /api/players`         | Creates an account from a `name` and `password`, and logs in         |
+| `POST /api/login`           | Logs in with a `name` and `password`                                 |
+| `POST /api/logout`          | Logs out                                                             |
+| `GET /api/player`           | Says who is logged in. 204 for a guest                               |
+| `GET /api/games`            | The game to continue in each book, by book id. 401 for a guest       |
+| `POST /api/games/{id}/save` | Makes this the game to continue, with a `commandId`. 401 for a guest |
+
+**The player in Kafka.** The backend puts the id of the player who is logged in into each command. It
+never takes it from the request. The processor refuses a command for another player's game, and
+writes the id into the event. The events have the id and not the name, because they are kept
+forever.
+
+**From guest to player.** At the login, the client sends `SaveGame` for each game this browser
+remembers, and they become the player's. When the account already has a game in the same book, that
+one stays, and the guest's game stays in the browser. A guest's game also becomes the player's when
+they make a choice in it while logged in.
+
+**The list of games is a second view of the same events.** Commands are spread by game id, so the
+games of one player are in different partitions. Kafka Streams sends each change through a topic
+keyed by player id and builds the list from it. The list follows a moment after the reply.
+
+**A name belongs to one player.** New accounts go through Kafka keyed by name, so two requests for the
+same name are handled one after the other, and the second is refused.
+
+**Logging in.** Passwords are hashed with BCrypt before they go to Kafka. The login is an HTTP session
+in a cookie that scripts cannot read (`HttpOnly`) and that other sites cannot use
+(`SameSite=Strict`). It is kept in memory, so restarting the backend logs players out, but loses no
+game. Not done, because this is a demo: HTTPS with a `Secure` cookie, a limit on login attempts, and
+changing or resetting a password.
 
 ## Books
 
@@ -212,13 +264,13 @@ curl -i http://localhost:8080/api/books -H 'Content-Type: application/json' \
   --data-binary @frontend/public/example-book.json
 ```
 
-| Answer | When                                                                             |
-| ------ | -------------------------------------------------------------------------------- |
-| 201    | The book is in the library. Has what the library shows about it                  |
-| 200    | A book with the same content was already there, and nothing changed              |
-| 413    | The file is larger than 512 KB                                                   |
-| 422    | The book cannot be played. `problems` has every reason                           |
-| 503    | Not confirmed that the book is stored. Try again with the same file              |
+| Answer | When                                                                |
+| ------ | ------------------------------------------------------------------- |
+| 201    | The book is in the library. Has what the library shows about it     |
+| 200    | A book with the same content was already there, and nothing changed |
+| 413    | The file is larger than 512 KB                                      |
+| 422    | The book cannot be played. `problems` has every reason              |
+| 503    | Not confirmed that the book is stored. Try again with the same file |
 
 - **Only playable books are added.** The supplied files are listed with their problems, but someone
   who adds a book is still there to correct it.
@@ -229,8 +281,8 @@ curl -i http://localhost:8080/api/books -H 'Content-Type: application/json' \
   whole topic in memory, which Kafka Streams calls a global table. It is loaded before the first
   command is processed, so a game in an added book goes on after a restart. With several backends,
   the others list a new book a moment later.
-- **Anyone can add a book, and nobody can remove one.** There are no accounts, so the backend could
-  not tell who may.
+- **Anyone can add a book, and nobody can remove one.** A book does not record who
+  added it, and a guest can add one too.
 
 Search and filters run in the browser, because it already has the whole list. A library of thousands
 of books would need them on the server.

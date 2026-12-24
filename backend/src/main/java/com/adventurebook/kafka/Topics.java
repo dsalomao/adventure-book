@@ -15,6 +15,12 @@ public final class Topics {
     /** Commands that could not be processed. */
     public static final String GAME_COMMANDS_DLQ = "game-commands-dlq";
 
+    /** New accounts, keyed by name in lower case. They hold a hash of the password, never the password. */
+    public static final String ACCOUNT_COMMANDS = "account-commands";
+
+    /** Whether each new account was created, for the request that is waiting for it. */
+    public static final String ACCOUNT_REPLIES = "account-replies";
+
     /** The JSON of each book that a user added, keyed by book id. */
     public static final String BOOKS = "books";
 

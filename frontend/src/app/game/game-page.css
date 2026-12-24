@@ -231,6 +231,10 @@ ol button:disabled {
   text-align: center;
 }
 
+.message a {
+  margin-inline: 0.25rem;
+}
+
 .message button {
   margin-inline: 0.25rem;
   padding: 0.25rem 0.75rem;

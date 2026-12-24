@@ -41,8 +41,9 @@ jobs:
       - run: npm run build
 
   # Starts everything the way the README says, then asks the backend, through the frontend, for its
-  # health and for a book that can be played, starts a game with that book, makes one choice and adds the example
-  # book. New containers must still have that game and that book, because they are saved in the Kafka volume.
+  # health and for a book that can be played, starts a game with that book, makes one choice, creates an account
+  # with another game and adds the example book. New containers must still have all of these, because they are
+  # saved in the Kafka volume.
   docker-compose:
     runs-on: ubuntu-latest
     steps:
@@ -60,6 +61,13 @@ jobs:
           -d '{"commandId": "8f8f3f3c-31b0-4f0e-9d0c-5b0c8d2f9a77", "moveNumber": 0, "optionIndex": 1}'
           | grep '"moveNumber":1'
       - run: >
+          curl -fsS -c cookies http://localhost:4200/api/players -H 'Content-Type: application/json'
+          -d '{"name": "ines", "password": "gull rock at night"}'
+      - run: >
+          curl -fsS -b cookies http://localhost:4200/api/games -H 'Content-Type: application/json'
+          -d '{"commandId": "b7a0f0de-3f0b-4c38-9a53-0d1c5c1f2e66", "bookId": "the-lamp-at-gull-rock"}'
+          | grep '"guest":false'
+      - run: >
           curl -fsS http://localhost:4200/api/books -H 'Content-Type: application/json'
           --data-binary @frontend/public/example-book.json
           | grep '"playable":true'
@@ -67,6 +75,12 @@ jobs:
       - run: >
           curl -fsS http://localhost:4200/api/games/3f0c8a52-6f0e-4a55-9a59-0f6d1f6c7a11
           | grep '"moveNumber":1'
+      - run: >
+          curl -fsS -c cookies http://localhost:4200/api/login -H 'Content-Type: application/json'
+          -d '{"name": "ines", "password": "gull rock at night"}'
+      - run: >
+          curl -fsS -b cookies http://localhost:4200/api/games
+          | grep b7a0f0de-3f0b-4c38-9a53-0d1c5c1f2e66
       - run: curl -fsS http://localhost:4200/api/books | grep 'The Locked Garden'
       - if: failure()
         run: docker compose logs

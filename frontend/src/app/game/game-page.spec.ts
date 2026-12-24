@@ -1,5 +1,5 @@
 import { Location } from '@angular/common';
-import { provideHttpClient } from '@angular/common/http';
+import { provideHttpClient, withInterceptors } from '@angular/common/http';
 import {
   HttpTestingController,
   provideHttpClientTesting,
@@ -9,10 +9,12 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { Game } from './game';
 import { GamePage } from './game-page';
+import { Account, expireLogin } from '../player/account';
 import { SavedGames } from './saved-games';
 
 const STARTED: Game = {
   id: 'game-1',
+  guest: true,
   bookId: 'lamp',
   bookTitle: 'The Lamp',
   health: 10,
@@ -35,7 +37,11 @@ describe('GamePage', () => {
   beforeEach(() => {
     localStorage.clear();
     TestBed.configureTestingModule({
-      providers: [provideHttpClient(), provideHttpClientTesting(), provideRouter([])],
+      providers: [
+        provideHttpClient(withInterceptors([expireLogin])),
+        provideHttpClientTesting(),
+        provideRouter([]),
+      ],
     });
     http = TestBed.inject(HttpTestingController);
     open('bookId', 'lamp');
@@ -285,7 +291,10 @@ describe('GamePage', () => {
     expect(page.textContent).not.toContain('is saved');
     await answer(http.expectOne(GAME_URL), STARTED);
 
-    expect(page.textContent).toContain('Your progress is saved.');
+    expect(page.textContent).toContain('Your progress is saved in this browser.');
+    expect(page.querySelector('.saved a')!.getAttribute('href')).toBe(
+      '/login?returnTo=%2Fgames%2Fgame-1',
+    );
     expect(savedGameIds()).toEqual({ lamp: 'game-1' });
 
     button('Climb').click();
@@ -307,6 +316,52 @@ describe('GamePage', () => {
     await fail(http.expectOne(GAME_URL), 503);
     expect(page.textContent).toContain('did not confirm');
     expect(button('Jump').disabled).toBe(false);
+  });
+
+  function logIn(): void {
+    TestBed.inject(Account).logIn({ name: 'ines', password: 'secret' }).subscribe();
+    http.expectOne('/api/login').flush({ name: 'ines' });
+  }
+
+  it('saves the game of a player on the server and not in the browser', async () => {
+    logIn();
+    const started = { ...STARTED, guest: false };
+    await answer(http.expectOne('/api/games'), started);
+
+    button('Save Progress').click();
+    const save = http.expectOne(`${GAME_URL}/save`);
+    expect(save.request.body).toEqual({ commandId: expect.any(String) });
+    await answer(save, started);
+    expect(page.textContent).toContain('Your progress is saved to your account.');
+
+    button('Climb').click();
+    await answer(http.expectOne(CHOICES_URL), { ...MOVED, guest: false });
+    expect(savedGameIds()).toEqual({});
+  });
+
+  it('keeps a game in the browser when the login has ended without the page knowing', async () => {
+    logIn();
+    await start();
+
+    button('Save Progress').click();
+    await fail(http.expectOne(`${GAME_URL}/save`), 401);
+    await answer(http.expectOne(GAME_URL), STARTED);
+
+    expect(page.textContent).toContain('Your progress is saved in this browser.');
+    expect(savedGameIds()).toEqual({ lamp: 'game-1' });
+    expect(TestBed.inject(Account).player()).toBeNull();
+  });
+
+  it('asks to log in for a game that belongs to a player', async () => {
+    const detail = 'This game belongs to a player who is not logged in here';
+    await fail(await reopen(), 403, { detail, reason: 'NOT_YOUR_GAME' });
+    http.expectOne('/api/player').flush(null);
+    await fixture.whenStable();
+
+    expect(page.querySelector('[role=alert]')!.textContent).toContain(detail);
+    expect(page.querySelector('[role=alert] a')!.getAttribute('href')).toBe(
+      '/login?returnTo=%2Fgames%2Fgame-1',
+    );
   });
 
   it('catches up with a game that moved on in another tab', async () => {

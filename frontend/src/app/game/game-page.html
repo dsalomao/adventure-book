@@ -19,7 +19,13 @@
   <!-- At the top, next to the button that asks for it. -->
   <p class="saved" role="status">
     @if (saved()) {
-      Your progress is saved. You can leave now and continue from the library.
+      @if (game()?.guest) {
+        Your progress is saved in this browser.
+        <a routerLink="/login" [queryParams]="{ returnTo: '/games/' + game()?.id }">Log in</a>
+        to continue in any other.
+      } @else {
+        Your progress is saved to your account. You can continue it in any browser.
+      }
     } @else if (saved() === false) {
       The game server did not confirm that your progress is saved. Try again in a moment.
     }
@@ -77,7 +83,11 @@
     <p class="message" role="alert">
       {{ refusal() }}.
       <!-- The game can have moved on in another tab. -->
-      @if (game(); as game) {
+      @if (needsLogin()) {
+        <a routerLink="/login" [queryParams]="{ returnTo: '/games/' + (game()?.id ?? gameId()) }">
+          Log in
+        </a>
+      } @else if (game(); as game) {
         <button type="button" (click)="load(game.id)">Show where the game is now</button>
       }
       <a routerLink="/">Back to Library</a>

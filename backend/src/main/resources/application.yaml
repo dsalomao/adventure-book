@@ -1,3 +1,14 @@
+server:
+  servlet:
+    session:
+      timeout: 8h
+      # The login works only with the cookie, so its id never ends up in an address.
+      tracking-modes: cookie
+      cookie:
+        http-only: true
+        # Other sites cannot act as the player who is logged in here.
+        same-site: strict
+
 spring:
   application:
     name: adventure-book

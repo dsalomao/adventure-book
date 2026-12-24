@@ -8,26 +8,32 @@ import org.springframework.kafka.config.StreamsBuilderFactoryBean;
 import org.springframework.kafka.requestreply.ReplyingKafkaTemplate;
 import org.springframework.stereotype.Component;
 
+import java.util.List;
+
 /** Reports whether commands get an answer. After a start, the games are loaded from Kafka first. */
 @Component
 class GamesHealthIndicator extends AbstractHealthIndicator {
 
     private final StreamsBuilderFactoryBean streams;
-    private final ReplyingKafkaTemplate<?, ?, ?> template;
+    private final List<ReplyingKafkaTemplate<?, ?, ?>> templates;
 
-    GamesHealthIndicator(StreamsBuilderFactoryBean streams, ReplyingKafkaTemplate<?, ?, ?> template) {
+    GamesHealthIndicator(StreamsBuilderFactoryBean streams, List<ReplyingKafkaTemplate<?, ?, ?>> templates) {
         super("The state of the games is unknown");
         this.streams = streams;
-        this.template = template;
+        this.templates = templates;
     }
 
     @Override
     protected void doHealthCheck(Health.Builder builder) {
         KafkaStreams kafkaStreams = streams.getKafkaStreams();
         boolean gamesLoaded = kafkaStreams != null && kafkaStreams.state() == KafkaStreams.State.RUNNING;
-        var replyPartitions = template.getAssignedReplyTopicPartitions();
-        boolean receivesReplies = replyPartitions != null && !replyPartitions.isEmpty();
+        boolean receivesReplies = templates.stream().allMatch(GamesHealthIndicator::receivesReplies);
 
         builder.status(gamesLoaded && receivesReplies ? Status.UP : Status.DOWN);
+    }
+
+    private static boolean receivesReplies(ReplyingKafkaTemplate<?, ?, ?> template) {
+        var partitions = template.getAssignedReplyTopicPartitions();
+        return partitions != null && !partitions.isEmpty();
     }
 }

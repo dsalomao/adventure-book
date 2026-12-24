@@ -10,6 +10,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.SpringBootTest.WebEnvironment;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
+import org.springframework.kafka.config.StreamsBuilderFactoryBean;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.kafka.KafkaContainer;
@@ -72,6 +73,8 @@ class AddedBooksIT {
             post(port, "/api/books", book("Added After"));
             await().atMost(Duration.ofSeconds(5)).untilAsserted(() ->
                     assertThat(get(otherPort, "/api/books").body()).contains("Added After"));
+            // Otherwise Kafka waits for it for 10 seconds, and its share of the games gets no answer.
+            other.getBean(StreamsBuilderFactoryBean.class).setLeaveGroupOnClose(true);
         }
         waitUntilReady();
     }
