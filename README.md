@@ -330,8 +330,8 @@ many commands wait for one.
   of `up --build --wait` deletes them, and leaves the normal setup alone.
 - **It is a module of its own.** Everything is in the `simulation` packages of the backend and the
   client, behind the setting `simulation.enabled` (`SIMULATION_ENABLED=true`). Without it, the
-  producers, the listener and the page are not there. Only `GET /api/simulation` remains, which tells
-  the client that the simulation is off.
+  producers, the listener and the page are not there. `GET /api/simulation` still tells the client
+  that the simulation is off, and `/simulation` then says how to turn it on.
 - **Three producers send commands as different users.** The commands go through Kafka and the game
   rules like those of a real player with an account, but do not pass through HTTP. So the charts show
   the limits of Kafka and the processing, and not of the web server.

@@ -33,6 +33,7 @@ interface Bubble {
 const INTERVAL_SECONDS = 0.5;
 /** One minute of updates. */
 const HISTORY = 121;
+const RECONNECT_MS = 2000;
 const LANES = 4;
 const MAX_BUBBLES = 60;
 /** Steps instead of an even scale, because both 5 and 5,000 per second are worth seeing. */
@@ -70,6 +71,8 @@ export class SimulationPage {
 
   protected readonly disconnected = signal(false);
   protected readonly refused = signal(false);
+  private updates?: EventSource;
+  private reconnect?: ReturnType<typeof setTimeout>;
   private readonly volumeChanges = new Subject<number>();
 
   protected readonly eventsPerSecond = computed<Series[]>(() => [
@@ -102,11 +105,11 @@ export class SimulationPage {
   );
 
   constructor() {
-    const updates = new EventSource('/api/simulation/updates');
-    updates.onmessage = (message) => this.show(JSON.parse(message.data));
-    // The browser connects again by itself.
-    updates.onerror = () => this.disconnected.set(true);
-    inject(DestroyRef).onDestroy(() => updates.close());
+    this.connect();
+    inject(DestroyRef).onDestroy(() => {
+      this.updates?.close();
+      clearTimeout(this.reconnect);
+    });
 
     this.volumeChanges
       .pipe(
@@ -136,6 +139,19 @@ export class SimulationPage {
 
   protected remove(bubble: Bubble): void {
     this.bubbles.update((bubbles) => bubbles.filter((other) => other !== bubble));
+  }
+
+  private connect(): void {
+    const updates = new EventSource('/api/simulation/updates');
+    this.updates = updates;
+    updates.onmessage = (message) => this.show(JSON.parse(message.data));
+    updates.onerror = () => {
+      this.disconnected.set(true);
+      // The browser gives up when the web server answers that the game server is away.
+      if (updates.readyState === EventSource.CLOSED) {
+        this.reconnect = setTimeout(() => this.connect(), RECONNECT_MS);
+      }
+    };
   }
 
   private show(update: Update): void {

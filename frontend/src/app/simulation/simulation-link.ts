@@ -8,7 +8,7 @@ import { SimulationStatus } from './simulation-status';
   selector: 'app-simulation-link',
   imports: [RouterLink, RouterLinkActive],
   template: `
-    @if (enabled()) {
+    @if (status() === 'on') {
       <a routerLink="/simulation" routerLinkActive="here">Simulation</a>
     }
   `,
@@ -41,5 +41,5 @@ import { SimulationStatus } from './simulation-status';
   `,
 })
 export class SimulationLink {
-  protected readonly enabled = toSignal(inject(SimulationStatus).enabled);
+  protected readonly status = toSignal(inject(SimulationStatus).ask());
 }

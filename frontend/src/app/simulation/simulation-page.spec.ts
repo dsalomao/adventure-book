@@ -1,13 +1,21 @@
 import { provideHttpClient } from '@angular/common/http';
-import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import {
+  HttpTestingController,
+  provideHttpClientTesting,
+  TestRequest,
+} from '@angular/common/http/testing';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { provideRouter } from '@angular/router';
+import { provideRouter, Router } from '@angular/router';
+import { RouterTestingHarness } from '@angular/router/testing';
+import { routes } from '../app.routes';
 import { SimulationLink } from './simulation-link';
 import { SimulationPage, Update } from './simulation-page';
 
 /** Stands in for the connection to the server, which the test environment does not have. */
 class FakeEventSource {
+  static readonly CLOSED = 2;
   static last: FakeEventSource;
+  readyState = 1;
   onmessage: (message: { data: string }) => void = () => {};
   onerror: () => void = () => {};
   closed = false;
@@ -44,7 +52,7 @@ describe('Simulation', () => {
   beforeEach(() => {
     vi.stubGlobal('EventSource', FakeEventSource);
     TestBed.configureTestingModule({
-      providers: [provideHttpClient(), provideHttpClientTesting(), provideRouter([])],
+      providers: [provideHttpClient(), provideHttpClientTesting(), provideRouter(routes)],
     });
     http = TestBed.inject(HttpTestingController);
   });
@@ -69,6 +77,34 @@ describe('Simulation', () => {
 
     it('is not there when the simulation is off', async () => {
       expect(await linkWhen(false)).toBeNull();
+    });
+  });
+
+  describe('address', () => {
+    async function open(answer: (request: TestRequest) => void): Promise<string> {
+      const harness = await RouterTestingHarness.create();
+      const opened = harness.navigateByUrl('/simulation');
+      answer(await vi.waitFor(() => http.expectOne('/api/simulation')));
+      await opened;
+      return harness.routeNativeElement!.querySelector('h1')!.textContent;
+    }
+
+    beforeEach(() => {
+      // The first page of the test is the library, which is not what this is about.
+      TestBed.inject(Router).resetConfig(routes.filter((route) => route.path === 'simulation'));
+    });
+
+    it('opens the simulation when it is on', async () => {
+      expect(await open((request) => request.flush({ enabled: true }))).toBe('Simulation');
+    });
+
+    it('says how to turn it on when it is off', async () => {
+      expect(await open((request) => request.flush({ enabled: false }))).toContain('turned off');
+    });
+
+    it('opens the simulation when the server is not there yet', async () => {
+      const away = { status: 502, statusText: 'Bad Gateway' };
+      expect(await open((request) => request.flush(null, away))).toBe('Simulation');
     });
   });
 
@@ -158,6 +194,16 @@ describe('Simulation', () => {
       button().click();
       await expectVolume(20, 503);
       expect(page.querySelector('[role=alert]')!.textContent).toContain('did not accept');
+    });
+
+    it('connects again after the browser has given up', async () => {
+      const first = FakeEventSource.last;
+      first.readyState = FakeEventSource.CLOSED;
+      first.onerror();
+      await vi.waitFor(() => expect(FakeEventSource.last).not.toBe(first), { timeout: 4000 });
+
+      await receive(update(0));
+      expect(page.querySelector('[role=alert]')).toBeNull();
     });
 
     it('closes the connection when the page is left', () => {
