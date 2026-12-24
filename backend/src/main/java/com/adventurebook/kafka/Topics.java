@@ -6,7 +6,10 @@ public final class Topics {
     /** What a player asked for. */
     public static final String GAME_COMMANDS = "game-commands";
 
-    /** What happened in each game. This is the record games are rebuilt from. */
+    /**
+     * What happened in each game, kept as its history. After a restart, games do not come from here but
+     * from the changelog topic with which Kafka Streams backs up the "games" store.
+     */
     public static final String GAME_EVENTS = "game-events";
 
     /** The answer to each command, for the request that is waiting for it. */
