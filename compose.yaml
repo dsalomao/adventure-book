@@ -57,5 +57,24 @@ services:
       backend:
         condition: service_healthy
 
+  # Shows what is in Kafka, and can change it. Starts only when asked for: docker compose up kafka-ui
+  kafka-ui:
+    image: kafbat/kafka-ui:v1.5.1
+    profiles: [kafka-ui]
+    ports:
+      # There is no login, and it can delete the saved games, so it must stay on this machine only.
+      - "127.0.0.1:8090:8080"
+    environment:
+      KAFKA_CLUSTERS_0_NAME: adventure-book
+      KAFKA_CLUSTERS_0_BOOTSTRAPSERVERS: kafka:19092
+    depends_on:
+      kafka:
+        condition: service_healthy
+    healthcheck:
+      test: wget -q -O /dev/null http://localhost:8080/actuator/health
+      interval: 5s
+      timeout: 5s
+      retries: 24
+
 volumes:
   kafka-data:
