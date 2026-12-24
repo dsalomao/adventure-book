@@ -1,5 +1,6 @@
 package com.adventurebook.simulation;
 
+import com.adventurebook.simulation.SimulationController.BackendShare;
 import com.adventurebook.simulation.SimulationController.Update;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -66,6 +67,9 @@ class SimulationIT {
             assertThat(busy.interval().shown()).hasSizeBetween(1, Measurements.MAX_SHOWN)
                     .allSatisfy(happening -> assertThat(happening.user()).matches("User \\d+"));
             next(updates, update -> update.interval().gamesFinished() > 0);
+            // The only backend has all partitions, and so all events.
+            Update shared = next(updates, update -> !update.backends().isEmpty() && update.eventsPerSecond() > 0);
+            assertThat(shared.backends()).containsExactly(new BackendShare(1, 3, shared.eventsPerSecond()));
 
             assertThat(setVolume("0")).isEqualTo(204);
             Update quiet = next(updates, update -> update.waiting() == 0 && update.interval().events() == 0);

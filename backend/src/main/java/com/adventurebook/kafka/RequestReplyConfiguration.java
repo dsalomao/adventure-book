@@ -2,6 +2,7 @@ package com.adventurebook.kafka;
 
 import com.adventurebook.game.GameCommand;
 import com.adventurebook.game.GameReply;
+import com.adventurebook.kafka.KafkaLogins.StoredLogin;
 import com.adventurebook.player.Account;
 import org.apache.kafka.clients.consumer.ConsumerConfig;
 import org.apache.kafka.clients.producer.ProducerConfig;
@@ -12,6 +13,7 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.kafka.core.ConsumerFactory;
 import org.springframework.kafka.core.DefaultKafkaConsumerFactory;
 import org.springframework.kafka.core.DefaultKafkaProducerFactory;
+import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.kafka.core.ProducerFactory;
 import org.springframework.kafka.listener.ContainerProperties;
 import org.springframework.kafka.listener.KafkaMessageListenerContainer;
@@ -39,6 +41,12 @@ class RequestReplyConfiguration {
     ReplyingKafkaTemplate<String, Account, AccountReply> accountCommandsTemplate(
             ProducerFactory<?, ?> producerDefaults, ConsumerFactory<?, ?> consumerDefaults) {
         return template(producerDefaults, Account.class, consumerDefaults, AccountReply.class, Topics.ACCOUNT_REPLIES);
+    }
+
+    /** Logins need no reply: the backend sees them in its own copy of the topic. */
+    @Bean
+    KafkaTemplate<String, StoredLogin> loginsTemplate(ProducerFactory<?, ?> producerDefaults) {
+        return new KafkaTemplate<>(commandProducer(producerDefaults, StoredLogin.class));
     }
 
     private static <C, R> ReplyingKafkaTemplate<String, C, R> template(

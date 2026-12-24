@@ -45,7 +45,7 @@ export class Account {
     );
   }
 
-  /** The login ends by itself after a while, and when the server restarts. */
+  /** The login ends by itself after a day. */
   expire(): void {
     this.current.set(null);
   }

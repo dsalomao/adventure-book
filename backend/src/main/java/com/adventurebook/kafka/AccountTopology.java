@@ -1,9 +1,11 @@
 package com.adventurebook.kafka;
 
+import com.adventurebook.kafka.KafkaLogins.StoredLogin;
 import com.adventurebook.player.Account;
 import org.apache.kafka.common.serialization.Serdes;
 import org.apache.kafka.streams.StreamsBuilder;
 import org.apache.kafka.streams.kstream.Consumed;
+import org.apache.kafka.streams.kstream.Materialized;
 import org.apache.kafka.streams.kstream.Produced;
 import org.apache.kafka.streams.processor.api.ContextualProcessor;
 import org.apache.kafka.streams.processor.api.ProcessorContext;
@@ -20,6 +22,9 @@ final class AccountTopology {
     /** The accounts, by name in lower case. */
     static final String ACCOUNTS_STORE = "accounts";
 
+    /** The logins, by the hash of their secret. */
+    static final String LOGINS_STORE = "logins";
+
     private AccountTopology() {
     }
 
@@ -30,6 +35,10 @@ final class AccountTopology {
         builder.stream(Topics.ACCOUNT_COMMANDS, Consumed.with(Serdes.String(), JsonSerdes.of(Account.class)))
                 .process(AccountProcessor::new, ACCOUNTS_STORE)
                 .to(Topics.ACCOUNT_REPLIES, Produced.with(Serdes.String(), JsonSerdes.of(AccountReply.class)));
+
+        // Every backend holds all logins, because any of them can get the next request of a player.
+        builder.globalTable(Topics.LOGINS, Consumed.with(Serdes.String(), JsonSerdes.of(StoredLogin.class)),
+                Materialized.as(Stores.inMemoryKeyValueStore(LOGINS_STORE)));
     }
 
     private static class AccountProcessor extends ContextualProcessor<String, Account, String, AccountReply> {

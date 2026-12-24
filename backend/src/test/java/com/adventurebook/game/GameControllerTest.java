@@ -6,14 +6,15 @@ import com.adventurebook.domain.MoveResult.MoveMade;
 import com.adventurebook.game.GameController.ConsequenceView;
 import com.adventurebook.game.GameReply.Accepted;
 import com.adventurebook.player.Player;
+import com.adventurebook.player.TestLogins;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
-import org.springframework.mock.web.MockHttpSession;
 import org.springframework.test.web.servlet.assertj.MockMvcTester;
 import org.springframework.test.web.servlet.assertj.MvcTestResult;
 
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
@@ -23,6 +24,8 @@ import java.util.stream.Collectors;
 import static org.assertj.core.api.Assertions.assertThat;
 
 class GameControllerTest {
+
+    private static final TestLogins LOGINS = new TestLogins();
 
     private static final String COMMAND_ID = "3f0c8a52-6f0e-4a55-9a59-0f6d1f6c7a11";
 
@@ -249,8 +252,8 @@ class GameControllerTest {
         GameCommands none = command -> {
             throw new AssertionError("Reading a game must not send a command");
         };
-        return MockMvcTester.of(new GameController(none, queries, TestBooks.CATALOG))
-                .get().uri(path).session(session(player)).exchange();
+        return tester(new GameController(none, queries, TestBooks.CATALOG))
+                .get().uri(path).cookie(LOGINS.cookieOf(player)).exchange();
     }
 
     private static MoveMade move(int healthBefore, int healthAfter, String consequenceText) {
@@ -275,16 +278,13 @@ class GameControllerTest {
     }
 
     private static MvcTestResult post(GameCommands commands, String path, String body, Player player) {
-        return MockMvcTester.of(new GameController(commands, NO_GAMES, TestBooks.CATALOG))
+        return tester(new GameController(commands, NO_GAMES, TestBooks.CATALOG))
                 .post().uri(path).contentType(MediaType.APPLICATION_JSON).content(body)
-                .session(session(player)).exchange();
+                .cookie(LOGINS.cookieOf(player)).exchange();
     }
 
-    /** Setting null leaves the session of a guest empty. */
-    private static MockHttpSession session(Player player) {
-        var session = new MockHttpSession();
-        session.setAttribute(Player.SESSION_ATTRIBUTE, player);
-        return session;
+    private static MockMvcTester tester(GameController controller) {
+        return MockMvcTester.of(List.of(controller), builder -> LOGINS.addTo(builder).build());
     }
 
     private static GameQueries queries(Map<String, StoredGame> games) {

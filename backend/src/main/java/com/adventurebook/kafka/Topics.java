@@ -21,6 +21,9 @@ public final class Topics {
     /** Whether each new account was created, for the request that is waiting for it. */
     public static final String ACCOUNT_REPLIES = "account-replies";
 
+    /** Who is logged in, keyed by a hash of the secret in the player's cookie. */
+    public static final String LOGINS = "logins";
+
     /** The JSON of each book that a user added, keyed by book id. */
     public static final String BOOKS = "books";
 
