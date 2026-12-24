@@ -51,6 +51,30 @@ npm start
 The client is at http://localhost:4200 and passes calls to `/api` on to the backend at
 http://localhost:8080. Stop the Compose `backend` and `frontend` first, as they use the same ports.
 
+## Look inside Kafka
+
+[Kafbat UI](https://github.com/kafbat/kafka-ui) shows the topics, their messages and settings, and how
+far behind each consumer is. It is optional and does not start with the rest:
+
+```
+docker compose up kafka-ui --wait
+```
+
+Then open http://localhost:8090. Play a game and look at the messages of `game-events` to see each
+choice arrive. "Number of messages" is higher than what you find there, because it also counts the
+markers that Kafka writes for each transaction.
+
+It can also change things: create topics, edit their settings, add partitions and send messages. Use
+a topic of your own for that, because these are the real saved games:
+
+- **Do not add partitions to the topics of the game.** Kafka would look for some games in another
+  partition than the one that has their state, and not find them.
+- **Do not delete or purge them.** Kafka is the only storage.
+- **The backend does not undo changed settings.** It sets them only when it creates a topic.
+
+There is no login, so it is open only to this machine. To stop everything including Kafbat UI, use
+`docker compose --profile kafka-ui down`. A plain `docker compose down` leaves it running.
+
 ## Test it
 
 | Command                                    | What it runs                                         |
