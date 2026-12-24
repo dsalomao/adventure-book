@@ -1,0 +1,53 @@
+<h2>
+  {{ title() }}
+  <span>{{ reading()?.secondsAgo ? reading()!.secondsAgo.toFixed(1) + ' s ago' : 'now' }}</span>
+</h2>
+<div class="figure">
+  <svg
+    [attr.viewBox]="viewBox"
+    aria-hidden="true"
+    (pointermove)="point($event)"
+    (pointerleave)="pointed.set(null)"
+  >
+    @for (tick of ticks(); track $index) {
+      <line
+        class="grid"
+        [attr.x1]="plot.left"
+        [attr.x2]="plot.right"
+        [attr.y1]="tick.y"
+        [attr.y2]="tick.y"
+      />
+      <text class="value" [attr.x]="plot.left - 6" [attr.y]="tick.y + 3">
+        {{ tick.value.toLocaleString('en') }}
+      </text>
+    }
+    <text [attr.x]="plot.left" [attr.y]="plot.bottom + 14">{{ span().toFixed(0) }} s ago</text>
+    <text class="value" [attr.x]="plot.right" [attr.y]="plot.bottom + 14">now</text>
+
+    @for (line of lines(); track line.name) {
+      <path [attr.d]="line.path" [attr.stroke]="line.color" [class.dashed]="line.dashed" />
+    }
+    @if (reading(); as reading) {
+      <line
+        class="crosshair"
+        [attr.x1]="reading.x"
+        [attr.x2]="reading.x"
+        [attr.y1]="plot.top"
+        [attr.y2]="plot.bottom"
+      />
+    }
+  </svg>
+</div>
+<!-- Shows the newest values, or those at the pointer. So it is the legend and the tooltip in one. -->
+<ul>
+  @for (line of series(); track line.name; let index = $index) {
+    <li>
+      <svg class="key" viewBox="0 0 16 4" aria-hidden="true">
+        <path d="M0 2H16" [attr.stroke]="line.color" [class.dashed]="line.dashed" />
+      </svg>
+      @let value = reading() ? reading()!.values[index].value : (line.values.at(-1) ?? null);
+      <strong>{{ value === null ? '–' : value.toLocaleString('en') + unit() }}</strong>
+      {{ line.name }}
+    </li>
+  }
+</ul>

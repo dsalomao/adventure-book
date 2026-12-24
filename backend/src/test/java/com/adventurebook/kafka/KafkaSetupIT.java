@@ -81,6 +81,19 @@ class KafkaSetupIT {
         }
     }
 
+    @Test
+    void hasNoSimulationUnlessItIsTurnedOn() throws Exception {
+        try (HttpClient client = HttpClient.newHttpClient()) {
+            var status = HttpRequest.newBuilder(URI.create("http://localhost:" + port + "/api/simulation")).build();
+            var updates = HttpRequest.newBuilder(
+                    URI.create("http://localhost:" + port + "/api/simulation/updates")).build();
+
+            assertThat(client.send(status, HttpResponse.BodyHandlers.ofString()).body())
+                    .isEqualTo("{\"enabled\":false}");
+            assertThat(client.send(updates, HttpResponse.BodyHandlers.ofString()).statusCode()).isEqualTo(404);
+        }
+    }
+
     private Config configOf(String topic) throws Exception {
         var resource = new ConfigResource(ConfigResource.Type.TOPIC, topic);
         try (Admin admin = Admin.create(kafkaAdmin.getConfigurationProperties())) {

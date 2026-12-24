@@ -1,0 +1,134 @@
+<header>
+  <a routerLink="/"><app-icon name="back" /> Back to Library</a>
+</header>
+
+<main>
+  <h1>Simulation</h1>
+  <p class="intro">
+    Three producers play as many different users. Every start and every choice goes through Kafka,
+    the same way as a real player's. The page listens to the events that come out.
+  </p>
+
+  @if (disconnected()) {
+    <p class="problem" role="alert">
+      <app-icon name="warning" /> No connection to the simulation. Trying again…
+    </p>
+  } @else if (refused()) {
+    <p class="problem" role="alert">
+      <app-icon name="warning" /> The game server did not accept the change. Try again.
+    </p>
+  }
+
+  <div class="controls">
+    <button type="button" [class.stop]="running()" [disabled]="!latest()" (click)="startOrStop()">
+      {{ running() ? 'Stop' : 'Simulate' }}
+    </button>
+    <label for="volume">Volume</label>
+    <input
+      #slider
+      id="volume"
+      type="range"
+      min="0"
+      [max]="lastStep"
+      step="1"
+      [value]="step()"
+      [attr.aria-valuetext]="volume() + ' events per second'"
+      (input)="setStep(slider.valueAsNumber)"
+    />
+    <output for="volume">
+      <strong>{{ volume().toLocaleString('en') }}</strong>
+      {{ volume() === 1 ? 'event' : 'events' }} per second
+    </output>
+  </div>
+
+  <div class="stage" aria-hidden="true">
+    @for (bubble of bubbles(); track bubble.id) {
+      <span
+        class="bubble"
+        [style.--lane]="bubble.lane"
+        [style.animation-delay.s]="bubble.delay"
+        (animationend)="remove(bubble)"
+        >{{ bubble.text }}</span
+      >
+    } @empty {
+      <p>
+        {{
+          running() ? 'Waiting for the first events…' : 'Press Simulate to send the first users in.'
+        }}
+      </p>
+    }
+  </div>
+
+  <dl>
+    <div>
+      <dt>Events seen</dt>
+      <dd>{{ totals().events.toLocaleString('en') }}</dd>
+    </div>
+    <div>
+      <dt>Simulated users</dt>
+      <dd>{{ (latest()?.users ?? 0).toLocaleString('en') }}</dd>
+    </div>
+    <div>
+      <dt>Games finished</dt>
+      <dd>{{ totals().gamesFinished.toLocaleString('en') }}</dd>
+    </div>
+    <div>
+      <dt>Without an answer</dt>
+      <dd>{{ totals().notAnswered.toLocaleString('en') }}</dd>
+    </div>
+  </dl>
+
+  <div class="charts">
+    <app-line-chart
+      title="Events per second"
+      [series]="eventsPerSecond()"
+      [capacity]="historyLength"
+      [interval]="intervalSeconds"
+    />
+    <app-line-chart
+      title="Time until the answer"
+      unit=" ms"
+      [series]="answerTimes()"
+      [capacity]="historyLength"
+      [interval]="intervalSeconds"
+    />
+    <app-line-chart
+      title="Waiting for an answer"
+      [series]="waiting()"
+      [capacity]="historyLength"
+      [interval]="intervalSeconds"
+    />
+  </div>
+
+  <details>
+    <summary>The same numbers as a table</summary>
+    <table>
+      <thead>
+        <tr>
+          <th scope="col">Seconds ago</th>
+          <th scope="col">Asked per second</th>
+          <th scope="col">Events per second</th>
+          <th scope="col">Half answered within</th>
+          <th scope="col">95% answered within</th>
+          <th scope="col">Waiting</th>
+        </tr>
+      </thead>
+      <tbody>
+        @for (row of rows(); track $index) {
+          <tr>
+            <td>{{ $index * 10 * intervalSeconds }}</td>
+            <td>{{ row.askedPerSecond }}</td>
+            <td>{{ row.eventsPerSecond }}</td>
+            <td>
+              {{ row.interval.medianMillis === null ? '–' : row.interval.medianMillis + ' ms' }}
+            </td>
+            <td>
+              {{ row.interval.slowestMillis === null ? '–' : row.interval.slowestMillis + ' ms' }}
+            </td>
+            <td>{{ row.waiting }}</td>
+          </tr>
+        }
+      </tbody>
+    </table>
+  </details>
+</main>
