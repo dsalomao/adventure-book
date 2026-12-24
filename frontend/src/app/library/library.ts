@@ -1,5 +1,6 @@
 import { httpResource } from '@angular/common/http';
 import { Component, computed, inject, signal, WritableSignal } from '@angular/core';
+import { RouterLink } from '@angular/router';
 import { SavedGames } from '../game/saved-games';
 import { Icon } from '../icon';
 import { Book, DIFFICULTIES, Difficulty } from './book';
@@ -9,7 +10,7 @@ import { filterBooks } from './book-filter';
 /** The home page: presents the game and lists the books. */
 @Component({
   selector: 'app-library',
-  imports: [BookCard, Icon],
+  imports: [BookCard, Icon, RouterLink],
   templateUrl: './library.html',
   styleUrl: './library.css',
 })

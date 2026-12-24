@@ -44,6 +44,20 @@ public final class BookReader {
         }
     }
 
+    /**
+     * Reads a book that is already in the library. One bad book must not hide the others, so one that
+     * cannot be read is listed with its problem.
+     *
+     * @param fallbackTitle the title to list when the book cannot be read
+     */
+    public LibraryBook readForListing(String id, String fallbackTitle, byte[] json) {
+        try {
+            return read(id, json);
+        } catch (UnreadableBookException e) {
+            return LibraryBook.unreadable(id, fallbackTitle, e.getMessage());
+        }
+    }
+
     public LibraryBook read(String id, byte[] json) {
         if (json.length == 0) {
             throw new UnreadableBookException("The file is empty");
@@ -68,7 +82,10 @@ public final class BookReader {
         }
     }
 
-    /** Jackson leaves a missing text or type null, which would only fail later, in the middle of a game. */
+    /**
+     * Jackson leaves a missing text or type null, which would only fail later, in the middle of a game.
+     * An empty text would show the player a book, a section or a choice without words.
+     */
     private static void requireComplete(BookFile file) {
         require(file.title(), "title");
         require(file.difficulty(), "difficulty");
@@ -88,7 +105,7 @@ public final class BookReader {
     }
 
     private static void require(Object value, String path) {
-        if (value == null) {
+        if (value == null || value instanceof String text && text.isBlank()) {
             throw new UnreadableBookException("The file has a missing or wrong value at " + path);
         }
     }

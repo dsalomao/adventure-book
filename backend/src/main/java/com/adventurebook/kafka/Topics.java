@@ -15,7 +15,7 @@ public final class Topics {
     /** Commands that could not be processed. */
     public static final String GAME_COMMANDS_DLQ = "game-commands-dlq";
 
-    /** The latest version of each book, keyed by book id. */
+    /** The JSON of each book that a user added, keyed by book id. */
     public static final String BOOKS = "books";
 
     private Topics() {
