@@ -39,6 +39,9 @@ class GameTopology {
     /** The games that each player can continue, by player id. Guests are not in it. */
     static final String PLAYER_GAMES_STORE = "player-games";
 
+    /** The added books, by book id. */
+    static final String BOOKS_STORE = "books";
+
     @Autowired
     void addTo(StreamsBuilder builder, GameCommandHandler handler) {
         build(builder, handler);
@@ -72,6 +75,12 @@ class GameTopology {
                         Materialized.<String, PlayerGames>as(Stores.persistentKeyValueStore(PLAYER_GAMES_STORE))
                                 .withKeySerde(Serdes.String())
                                 .withValueSerde(JsonSerdes.of(PlayerGames.class)));
+
+        // Every backend holds all books, whichever games it has. They are loaded before the first
+        // command, so a game in an added book goes on after a restart. The store is in memory, so
+        // there is no local copy that could differ from the topic.
+        builder.globalTable(Topics.BOOKS, Consumed.with(Serdes.String(), Serdes.ByteArray()),
+                Materialized.as(Stores.inMemoryKeyValueStore(BOOKS_STORE)));
     }
 
     private static class CommandProcessor extends ContextualProcessor<String, GameCommand, String, Decision> {

@@ -5,6 +5,7 @@ import com.adventurebook.domain.BookValidator;
 import com.adventurebook.domain.Violation;
 
 import java.util.List;
+import java.util.Objects;
 
 /**
  * A book in the library, playable or not.
@@ -25,5 +26,15 @@ public record LibraryBook(String id, String title, Book book, BookDetails detail
 
     public boolean playable() {
         return problems.isEmpty();
+    }
+
+    /** Whether players would see the same book. Ids and the layout of the files do not count. */
+    boolean hasSameContentAs(LibraryBook other) {
+        return book != null && other.book != null
+                && book.title().equals(other.book.title())
+                && Objects.equals(book.author(), other.book.author())
+                && book.difficulty() == other.book.difficulty()
+                && book.sections().equals(other.book.sections())
+                && details.equals(other.details);
     }
 }

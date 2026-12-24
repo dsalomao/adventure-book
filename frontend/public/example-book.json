@@ -1,0 +1,55 @@
+{
+  "title": "The Locked Garden",
+  "author": "Your name",
+  "difficulty": "EASY",
+  "description": "A gate that is never open stands open tonight.",
+  "genre": "Mystery",
+  "duration": "2 min",
+  "tags": ["Garden", "Night"],
+  "sections": [
+    {
+      "id": 1,
+      "type": "BEGIN",
+      "text": "The gate of the old garden stands open. Something moves behind the roses.",
+      "options": [
+        {
+          "description": "Push through the roses",
+          "gotoId": 2,
+          "consequence": {
+            "type": "LOSE_HEALTH",
+            "value": 3,
+            "text": "The thorns are longer than they looked."
+          }
+        },
+        { "description": "Take the path around them", "gotoId": 3 }
+      ]
+    },
+    {
+      "id": 2,
+      "type": "NODE",
+      "text": "A fox looks up at you from beside a small spring.",
+      "options": [
+        {
+          "description": "Drink from the spring",
+          "gotoId": 3,
+          "consequence": {
+            "type": "GAIN_HEALTH",
+            "value": 2,
+            "text": "The water is cold and tastes of mint."
+          }
+        },
+        { "description": "Follow the fox", "gotoId": 4 }
+      ]
+    },
+    {
+      "id": 3,
+      "type": "END",
+      "text": "The path leads back to the gate. It closes behind you, and by morning it is a wall."
+    },
+    {
+      "id": 4,
+      "type": "END",
+      "text": "The fox stops at a door in the hill. You have the key. You have always had the key."
+    }
+  ]
+}

@@ -68,6 +68,7 @@ class BookReaderTest {
             "id": "500"         | "id": "abc"        | sections[1].id
             , "type": "END"     |                    | section 500, type
             "text": "Start",    |                    | section 1, text
+            "text": "Start",    | "text": " ",       | section 1, text
             "description": "Go",|                    | section 1, option description
             "gotoId": "500",    |                    | sections[0].options[0].gotoId
             "LOSE_HEALTH"       | null               | section 1, consequence type

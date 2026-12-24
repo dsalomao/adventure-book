@@ -13,6 +13,7 @@ import com.adventurebook.game.GameReply.Accepted;
 import com.adventurebook.game.GameReply.Reason;
 import com.adventurebook.game.GameReply.Rejected;
 import com.adventurebook.library.BookCatalog;
+import com.adventurebook.library.BooksUnavailableException;
 import com.adventurebook.library.LibraryBook;
 import com.adventurebook.player.Player;
 import org.slf4j.Logger;
@@ -148,6 +149,12 @@ class GameController {
     ResponseEntity<ProblemDetail> unavailable(GamesUnavailableException e) {
         LOG.warn(e.getMessage(), e.getCause());
         return problem(HttpStatus.SERVICE_UNAVAILABLE, "The saved games cannot be read now. Try again.");
+    }
+
+    @ExceptionHandler
+    ResponseEntity<ProblemDetail> unavailable(BooksUnavailableException e) {
+        LOG.warn(e.getMessage(), e.getCause());
+        return problem(HttpStatus.SERVICE_UNAVAILABLE, "The books cannot be read now. Try again.");
     }
 
     private GameView view(Accepted accepted) {
