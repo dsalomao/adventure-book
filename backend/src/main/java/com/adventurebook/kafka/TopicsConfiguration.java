@@ -20,7 +20,7 @@ class TopicsConfiguration {
     KafkaAdmin.NewTopics topics() {
         return new KafkaAdmin.NewTopics(
                 topic(Topics.GAME_COMMANDS, Duration.ofDays(7)),
-                // Games live only in Kafka, so their events must never expire.
+                // The history of the games is nowhere else, so it must never expire.
                 topic(Topics.GAME_EVENTS).config(TopicConfig.RETENTION_MS_CONFIG, "-1").build(),
                 topic(Topics.GAME_REPLIES, Duration.ofHours(1)),
                 topic(Topics.GAME_COMMANDS_DLQ, Duration.ofDays(30)),
