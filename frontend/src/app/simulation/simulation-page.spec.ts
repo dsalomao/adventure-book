@@ -164,6 +164,49 @@ describe('Simulation', () => {
       expect(button().textContent).toContain('Simulate');
     });
 
+    it('changes the volume right after the start, before the server has sent an update', async () => {
+      await receive(update(0));
+      button().click();
+      await expectVolume(20);
+      expect(button().textContent).toContain('Stop');
+
+      await slideTo(13);
+      await expectVolume(5000);
+    });
+
+    it('does not take an update from before the start for a stop', async () => {
+      await receive(update(0));
+      button().click();
+      await receive(update(0));
+
+      await slideTo(13);
+      await expectVolume(5000);
+      await receive(update(5000));
+      expect(button().textContent).toContain('Stop');
+    });
+
+    it('does not start again when the slider moves right after the stop', async () => {
+      await receive(update(20));
+      button().click();
+      await expectVolume(0);
+
+      await slideTo(13);
+      // Longer than the page waits before it sends a change.
+      await new Promise((resolve) => setTimeout(resolve, 200));
+      http.expectNone('/api/simulation/volume');
+      expect(button().textContent).toContain('Simulate');
+    });
+
+    it('follows the server again when another page stops the simulation', async () => {
+      await receive(update(0));
+      button().click();
+      await expectVolume(20);
+      await receive(update(20));
+
+      await receive(update(0));
+      expect(button().textContent).toContain('Simulate');
+    });
+
     it('shows single events, and one number for all the others', async () => {
       await receive(update(1000, 500, 2));
 
@@ -216,6 +259,7 @@ describe('Simulation', () => {
       button().click();
       await expectVolume(20, 503);
       expect(page.querySelector('[role=alert]')!.textContent).toContain('did not accept');
+      expect(button().textContent).toContain('Simulate');
     });
 
     it('connects again after the browser has given up', async () => {

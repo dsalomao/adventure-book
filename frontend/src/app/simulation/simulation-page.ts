@@ -66,8 +66,12 @@ export class SimulationPage {
 
   protected readonly history = signal<readonly Update[]>([]);
   protected readonly latest = computed(() => this.history().at(-1));
-  /** The server decides: another page can start or stop the same simulation. */
-  protected readonly running = computed(() => (this.latest()?.askedPerSecond ?? 0) > 0);
+  /** The last change made on this page, until an update from the server can include it. */
+  private readonly change = signal<{ perSecond: number; accepted: boolean } | null>(null);
+  /** Otherwise the server decides: another page can start or stop the same simulation. */
+  protected readonly running = computed(
+    () => (this.change()?.perSecond ?? this.latest()?.askedPerSecond ?? 0) > 0,
+  );
   protected readonly totals = signal({ events: 0, gamesFinished: 0, notAnswered: 0 });
 
   protected readonly bubbles = signal<readonly Bubble[]>([]);
@@ -137,24 +141,35 @@ export class SimulationPage {
         auditTime(100),
         concatMap((perSecond) =>
           this.http.put('/api/simulation/volume', { perSecond }).pipe(
-            map(() => false),
-            catchError(() => of(true)),
+            map(() => ({ perSecond, refused: false })),
+            catchError(() => of({ perSecond, refused: true })),
           ),
         ),
         takeUntilDestroyed(),
       )
-      .subscribe((refused) => this.refused.set(refused));
+      .subscribe(({ perSecond, refused }) => {
+        this.refused.set(refused);
+        // An answer to an earlier change says nothing about the last one.
+        if (this.change()?.perSecond === perSecond) {
+          this.change.set(refused ? null : { perSecond, accepted: true });
+        }
+      });
   }
 
   protected startOrStop(): void {
-    this.volumeChanges.next(this.running() ? 0 : this.volume());
+    this.changeVolume(this.running() ? 0 : this.volume());
   }
 
   protected setStep(step: number): void {
     this.step.set(step);
     if (this.running()) {
-      this.volumeChanges.next(this.volume());
+      this.changeVolume(this.volume());
     }
+  }
+
+  private changeVolume(perSecond: number): void {
+    this.change.set({ perSecond, accepted: false });
+    this.volumeChanges.next(perSecond);
   }
 
   protected remove(bubble: Bubble): void {
@@ -179,6 +194,10 @@ export class SimulationPage {
     // A page that is opened, or was away, while a simulation runs starts from its volume.
     if (!this.latest() && VOLUMES.includes(update.askedPerSecond)) {
       this.step.set(VOLUMES.indexOf(update.askedPerSecond));
+    }
+    // An update that was sent before the server had the change still has the old volume.
+    if (this.change()?.accepted) {
+      this.change.set(null);
     }
     this.disconnected.set(false);
     this.history.update((history) => [...history, update].slice(-HISTORY));
